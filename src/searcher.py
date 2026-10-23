@@ -8,7 +8,8 @@ from src.config import (
     FAISS_INDEX_PATH,
     TIER_STRONG, TIER_LIKELY,
     TIER_NORMAL_MIN, TIER_EXCEPTION_MIN, TIER_FLOOR,
-    DARK_BRIGHTNESS_MAX, SMALL_FACE_MAX_DIM
+    DARK_BRIGHTNESS_MAX, SMALL_FACE_MAX_DIM,
+    CROWD_FACE_COUNT, CROWD_SIM_THRESHOLD, MIN_FACE_SIZE
 )
 from src.database import get_faces_by_vector_indices
 from src.face_engine import FaceEngine
@@ -120,16 +121,41 @@ class FaceSearcher:
             if self.index is None or self.index.ntotal == 0:
                 return {"results": [], "tier_counts": {}, "total_matches": 0}
 
-        # ── Extract query embeddings ──────────────────────────────────────────
-        ref_embeddings = []
+        # ── Extract query embeddings with primary face auto-isolation ────────
+        raw_embeddings = []
         for img in images_bgr:
             faces = self.face_engine.extract_faces_from_image(img)
             if faces:
-                best = max(faces, key=lambda f: f["det_score"])
-                ref_embeddings.append(best["embedding"])
+                # If image contains multiple faces (group shot/photobombers),
+                # pick the largest face by bounding box area (foreground primary face)
+                if len(faces) == 1:
+                    primary = faces[0]
+                else:
+                    primary = max(
+                        faces,
+                        key=lambda fc: ((fc["bbox"][2] - fc["bbox"][0]) * (fc["bbox"][3] - fc["bbox"][1]))
+                    )
+                raw_embeddings.append(primary["embedding"])
 
-        if not ref_embeddings:
+        if not raw_embeddings:
             return {"results": [], "tier_counts": {}, "total_matches": 0}
+
+        # ── Reference Outlier Filtering (if 3+ references provided) ───────────
+        # Automatically discard any reference photo that fails correlation (< 0.35)
+        # with the remaining reference photos (e.g. accidental wrong person uploaded)
+        ref_embeddings = []
+        if len(raw_embeddings) >= 3:
+            for i in range(len(raw_embeddings)):
+                sims = [
+                    float(np.dot(raw_embeddings[i], raw_embeddings[j]))
+                    for j in range(len(raw_embeddings))
+                    if i != j
+                ]
+                if np.mean(sims) >= 0.35:
+                    ref_embeddings.append(raw_embeddings[i])
+        
+        if not ref_embeddings:
+            ref_embeddings = raw_embeddings
 
         # ── Multi-Reference OR Logic — FAISS search per reference ─────────────
         # Fetch broad candidate set using TIER_FLOOR as absolute minimum.
@@ -156,19 +182,19 @@ class FaceSearcher:
         score_map: Dict[int, float] = {}
         num_refs = len(ref_embeddings)
 
+        # ── Multi-Reference Consensus Filter ──────────────────────────────────
         for v_idx, scores_list in ref_scores_per_vector.items():
             max_sc = max(scores_list)
+            mean_sc = float(np.mean(scores_list))
+
             # If below absolute floor, discard immediately
             if max_sc < TIER_FLOOR:
                 continue
 
-            # For candidates in the borderline tier (below 0.40):
-            # If multiple references exist, require cross-reference consistency:
-            # All reference angles must register at least 0.250 correlation.
-            if num_refs > 1 and max_sc < TIER_LIKELY:
-                # If vector wasn't even in top-k for some reference or scored < 0.250:
-                if len(scores_list) < num_refs or min(scores_list) < 0.250:
-                    continue
+            # Multi-reference consensus check:
+            # Prevents random single-angle accidental false alarms in crowds
+            if num_refs >= 2 and max_sc < 0.50 and mean_sc < 0.41:
+                continue
 
             score_map[v_idx] = max_sc
 
@@ -266,14 +292,29 @@ class FaceSearcher:
             reverse=True
         )
 
-        # ── Crowd filter ──────────────────────────────────────────────────────
-        # Group photos with > 10 faces: reject loose possible matches
-        # (Prevents false alarms in large audience/crowd shots)
-        GROUP_FACE_THRESHOLD = 10
-        filtered = [
-            r for r in sorted_results
-            if not (r["face_count"] > GROUP_FACE_THRESHOLD and r["tier"] == "possible")
-        ]
+        # ── Crowd-aware & noise filter ────────────────────────────────────────
+        # 1. Ignore tiny background noise faces (< 100px)
+        # 2. Dense crowd photos (>= 12 faces): require strict >= 0.45 similarity
+        # 3. Large crowd photos (> 10 faces): reject loose possible matches
+        filtered = []
+        for r in sorted_results:
+            fc_cnt = r["face_count"]
+            sim = r["similarity_score"]
+            dim = r["max_face_dim"]
+            
+            # Reject tiny background noise
+            if dim < MIN_FACE_SIZE:
+                continue
+                
+            # Dense crowd cutoff: require strict similarity
+            if fc_cnt >= CROWD_FACE_COUNT and sim < CROWD_SIM_THRESHOLD:
+                continue
+                
+            # Reject loose possible matches in crowded shots
+            if fc_cnt > 10 and r["tier"] == "possible":
+                continue
+                
+            filtered.append(r)
 
         # ── Tier counts for UI ────────────────────────────────────────────────
         tier_counts = {"strong": 0, "likely": 0, "possible": 0}
