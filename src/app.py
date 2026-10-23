@@ -39,6 +39,13 @@ STATIC_DIR = BASE_DIR / "static"
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    fav_svg = STATIC_DIR / "favicon.svg"
+    if fav_svg.exists():
+        return FileResponse(fav_svg, media_type="image/svg+xml")
+    return Response(status_code=204)
+
 @app.get("/")
 def read_root():
     index_file = STATIC_DIR / "index.html"
@@ -82,15 +89,22 @@ def api_resync_event(
     event = get_event_by_id(event_id)
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
-    if not event.get("folder_id"):
-        raise HTTPException(status_code=400, detail="This event is not linked to a Google Drive folder")
-    
+
     try:
-        result = indexer.sync_event_from_gdrive(
-            folder_id=event["folder_id"],
-            custom_event_name=event["name"],
-            fresh_reset=fresh_reset
-        )
+        if event.get("source_type") == "local":
+            result = indexer.sync_local_event(
+                folder_path=event["folder_id"],
+                event_name=event["name"],
+                fresh_reset=fresh_reset
+            )
+        else:
+            if not event.get("folder_id"):
+                raise HTTPException(status_code=400, detail="This event is not linked to a Google Drive folder")
+            result = indexer.sync_event_from_gdrive(
+                folder_id=event["folder_id"],
+                custom_event_name=event["name"],
+                fresh_reset=fresh_reset
+            )
         searcher.reload_index()
         return {"status": "success", "data": result}
     except Exception as e:
@@ -125,16 +139,22 @@ def api_get_photo(photo_identifier: str):
     if not photo_record:
         photo_record = get_photo_by_filename(photo_identifier)
 
-    # If local file
-    if photo_record and photo_record.get("source_type") == "local":
-        local_path = Path(photo_record["stored_path"])
-        if local_path.exists():
-            return FileResponse(local_path)
-    
+    # If photo record has stored_path on disk
+    if photo_record and photo_record.get("stored_path"):
+        sp = Path(photo_record["stored_path"])
+        if sp.exists() and sp.is_file():
+            return FileResponse(sp)
+
     # Direct check in processed_photos folder
     file_path = PROCESSED_PHOTOS_DIR / photo_identifier
     if file_path.exists():
         return FileResponse(file_path)
+
+    # Check event subfolders in processed_photos if record has event_id
+    if photo_record and photo_record.get("event_id"):
+        event_sub_path = PROCESSED_PHOTOS_DIR / f"event_{photo_record['event_id']}" / photo_record.get("numbered_filename", photo_identifier)
+        if event_sub_path.exists():
+            return FileResponse(event_sub_path)
 
     # If photo originated from Google Drive
     if photo_record and photo_record.get("gdrive_file_id"):
@@ -159,14 +179,6 @@ def api_get_photo(photo_identifier: str):
     raise HTTPException(status_code=404, detail="Photo not found")
 
 
-@app.post("/api/index")
-def trigger_indexing():
-    """
-    Triggers the numbering & embedding conversion pipeline on local stock photos.
-    """
-    result = indexer.index_stock_photos()
-    searcher.reload_index()
-    return {"status": "success", "data": result}
 
 @app.get("/api/gdrive/status")
 def api_gdrive_status():
@@ -174,6 +186,123 @@ def api_gdrive_status():
     Checks Google Drive API credentials and connectivity.
     """
     return indexer.gdrive_service.check_connection()
+
+@app.post("/api/local/sync")
+def api_local_sync(
+    folder_path: str = Query(..., description="Local system directory path containing images"),
+    event_name: Optional[str] = Query(default=None, description="Optional custom event name")
+):
+    """
+    Indexes photos from a local computer folder into a new or existing local event.
+    Copies images into processed_photos/event_<id>/ sequentially without altering originals.
+    """
+    try:
+        result = indexer.sync_local_event(folder_path=folder_path, event_name=event_name or "")
+        searcher.reload_index()
+        return {"status": "success", "data": result}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.post("/api/local/browse-folder")
+def api_local_browse_folder():
+    """
+    Opens native Windows folder picker dialog on the host computer.
+    """
+    import threading
+    folder_selected = {"path": ""}
+
+    def open_dialog():
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            path = filedialog.askdirectory(title="Select Photo Folder for Local Event")
+            root.destroy()
+            folder_selected["path"] = path or ""
+        except Exception as e:
+            print(f"Tkinter dialog error: {e}")
+
+    t = threading.Thread(target=open_dialog)
+    t.start()
+    t.join(timeout=60)
+    return {"folder_path": folder_selected["path"]}
+
+@app.post("/api/events/export-folder")
+def api_export_folder(data: dict):
+    """
+    Exports selected matched photos or an entire event's photos directly to a local target folder on disk.
+    Preserves 100% original quality.
+    """
+    import shutil
+    target_folder = data.get("target_folder")
+    photo_ids = data.get("photo_ids", [])
+    event_id = data.get("event_id")
+
+    if not target_folder:
+        raise HTTPException(status_code=400, detail="Target destination folder is required.")
+
+    target_path = Path(target_folder).resolve()
+    target_path.mkdir(parents=True, exist_ok=True)
+
+    from src.database import get_connection
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    if photo_ids:
+        placeholders = ",".join("?" for _ in photo_ids)
+        cursor.execute(f"SELECT * FROM photos WHERE id IN ({placeholders})", photo_ids)
+        photos = [dict(r) for r in cursor.fetchall()]
+    elif event_id:
+        cursor.execute("SELECT * FROM photos WHERE event_id = ?", (event_id,))
+        photos = [dict(r) for r in cursor.fetchall()]
+    else:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Either photo_ids or event_id must be provided.")
+    conn.close()
+
+    copied_count = 0
+    errors = []
+
+    for p in photos:
+        filename = p.get("numbered_filename") or f"photo_{p['id']}.jpg"
+        dest_file = target_path / filename
+
+        # 1. Check if stored on local disk
+        stored = Path(p["stored_path"]) if p.get("stored_path") else None
+        orig = Path(p["original_path"]) if p.get("original_path") else None
+
+        if stored and stored.exists() and stored.is_file():
+            shutil.copy2(stored, dest_file)
+            copied_count += 1
+        elif orig and orig.exists() and orig.is_file():
+            shutil.copy2(orig, dest_file)
+            copied_count += 1
+        elif p.get("source_type") == "gdrive" and p.get("gdrive_file_id"):
+            try:
+                raw_bytes = indexer.gdrive_service.get_photo_bytes(p["gdrive_file_id"])
+                with open(dest_file, "wb") as f:
+                    f.write(raw_bytes)
+                copied_count += 1
+            except Exception as e:
+                errors.append(f"Failed to copy Drive photo {filename}: {e}")
+        else:
+            # Check default processed_photos dir
+            chk = PROCESSED_PHOTOS_DIR / filename
+            if chk.exists():
+                shutil.copy2(chk, dest_file)
+                copied_count += 1
+            else:
+                errors.append(f"File not found on disk for {filename}")
+
+    return {
+        "status": "success",
+        "target_folder": str(target_path),
+        "total_requested": len(photos),
+        "copied_count": copied_count,
+        "errors": errors
+    }
 
 @app.post("/api/events/sync")
 def api_events_sync(
@@ -250,7 +379,7 @@ async def api_search(
     Receives 1 to 4 reference photos and returns matching photos across 3 confidence tiers:
       Strong   (>= 0.52) — near-certain match
       Likely   (>= 0.40) — probable match
-      Possible (>= 0.28) — distant / challenging match
+      Possible (>= 0.29) — distant / challenging match
     Optionally scoped to a specific event.
     """
     if not files or len(files) == 0:
@@ -313,8 +442,15 @@ async def api_download_zip(data: dict):
                 except Exception as e:
                     print(f"Failed to add Drive photo {filename} to zip: {e}")
             else:
-                local_path = PROCESSED_PHOTOS_DIR / filename
-                if local_path.exists():
+                local_path = None
+                if p.get("stored_path") and Path(p["stored_path"]).exists():
+                    local_path = Path(p["stored_path"])
+                elif p.get("original_path") and Path(p["original_path"]).exists():
+                    local_path = Path(p["original_path"])
+                elif (PROCESSED_PHOTOS_DIR / filename).exists():
+                    local_path = PROCESSED_PHOTOS_DIR / filename
+
+                if local_path and local_path.exists():
                     zip_file.write(local_path, arcname=filename)
 
     zip_buffer.seek(0)

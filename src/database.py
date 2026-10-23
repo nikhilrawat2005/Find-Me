@@ -35,10 +35,11 @@ def init_db():
             stored_path TEXT NOT NULL,
             face_count INTEGER DEFAULT 0,
             status TEXT DEFAULT 'processed',
-            source_type TEXT DEFAULT 'local',
+            source_type TEXT DEFAULT 'gdrive',
             gdrive_file_id TEXT,
             section_name TEXT,
             subfolder_path TEXT,
+            brightness REAL,
             indexed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE SET NULL
         )
@@ -57,19 +58,10 @@ def init_db():
         cursor.execute("ALTER TABLE photos ADD COLUMN section_name TEXT")
     if "subfolder_path" not in existing_cols:
         cursor.execute("ALTER TABLE photos ADD COLUMN subfolder_path TEXT")
+    if "brightness" not in existing_cols:
+        cursor.execute("ALTER TABLE photos ADD COLUMN brightness REAL")
 
-    # Ensure a default event exists for existing local photos
-    cursor.execute("SELECT id FROM events WHERE name = 'Local Stock Showcase' OR folder_id = 'local_stock'")
-    default_event = cursor.fetchone()
-    if not default_event:
-        cursor.execute("INSERT INTO events (name, folder_id, source_type) VALUES ('Local Stock Showcase', 'local_stock', 'local')")
-        default_event_id = cursor.lastrowid
-    else:
-        default_event_id = default_event[0]
 
-    # Assign null event_ids to default event
-    cursor.execute("UPDATE photos SET event_id = ? WHERE event_id IS NULL AND source_type = 'local'", (default_event_id,))
-    
     # Table 2: Face Embeddings table storing bounding boxes, scores, embedding blob, and FAISS vector index position
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS faces (
@@ -100,10 +92,13 @@ def init_db():
     conn.close()
 
 
-def get_photo_by_original_name(original_filename: str) -> Optional[Dict[str, Any]]:
+def get_photo_by_original_name(original_filename: str, event_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM photos WHERE original_filename = ?", (original_filename,))
+    if event_id:
+        cursor.execute("SELECT * FROM photos WHERE original_filename = ? AND event_id = ?", (original_filename, event_id))
+    else:
+        cursor.execute("SELECT * FROM photos WHERE original_filename = ?", (original_filename,))
     row = cursor.fetchone()
     conn.close()
     return dict(row) if row else None
@@ -199,18 +194,19 @@ def insert_photo(
     original_path: str,
     stored_path: str,
     face_count: int,
-    source_type: str = "local",
+    source_type: str = "gdrive",
     gdrive_file_id: Optional[str] = None,
     event_id: Optional[int] = None,
     section_name: Optional[str] = None,
-    subfolder_path: Optional[str] = None
+    subfolder_path: Optional[str] = None,
+    brightness: Optional[float] = None
 ) -> int:
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        INSERT INTO photos (photo_number, numbered_filename, original_filename, original_path, stored_path, face_count, source_type, gdrive_file_id, event_id, section_name, subfolder_path)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (photo_number, numbered_filename, original_filename, original_path, stored_path, face_count, source_type, gdrive_file_id, event_id, section_name, subfolder_path))
+        INSERT INTO photos (photo_number, numbered_filename, original_filename, original_path, stored_path, face_count, source_type, gdrive_file_id, event_id, section_name, subfolder_path, brightness)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (photo_number, numbered_filename, original_filename, original_path, stored_path, face_count, source_type, gdrive_file_id, event_id, section_name, subfolder_path, brightness))
     photo_id = cursor.lastrowid
     conn.commit()
     conn.close()
@@ -255,8 +251,8 @@ def get_faces_by_vector_indices(vector_indices: List[int], event_id: Optional[in
 
     query = f"""
         SELECT f.*, p.photo_number, p.numbered_filename, p.original_filename, p.stored_path, p.face_count, p.source_type, p.gdrive_file_id, p.event_id,
-               p.section_name, p.subfolder_path,
-               COALESCE(e.name, 'Local Stock Showcase') as event_name
+               p.section_name, p.subfolder_path, p.brightness,
+               COALESCE(e.name, 'Photo Event') as event_name
         FROM faces f
         JOIN photos p ON f.photo_id = p.id
         LEFT JOIN events e ON p.event_id = e.id
@@ -295,8 +291,6 @@ def get_stats(event_id: Optional[int] = None) -> Dict[str, Any]:
     total_photos = cursor.fetchone()[0]
     cursor.execute("SELECT COUNT(*) FROM faces")
     total_faces = cursor.fetchone()[0]
-    cursor.execute("SELECT COUNT(*) FROM photos WHERE source_type = 'local'")
-    local_photos = cursor.fetchone()[0]
     cursor.execute("SELECT COUNT(*) FROM photos WHERE source_type = 'gdrive'")
     gdrive_photos = cursor.fetchone()[0]
     cursor.execute("SELECT COUNT(*) FROM events")
@@ -305,7 +299,6 @@ def get_stats(event_id: Optional[int] = None) -> Dict[str, Any]:
     return {
         "total_photos": total_photos,
         "total_faces": total_faces,
-        "local_photos": local_photos,
         "gdrive_photos": gdrive_photos,
         "total_events": total_events
     }

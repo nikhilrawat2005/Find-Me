@@ -15,13 +15,13 @@ class ImageQualityAnalyzer:
     - This makes the threshold flexible for every kind of real-world photo:
       event photos, outdoor daylight, dark auditoriums, overexposed flash, blurry
       crowd shots, profile views, far-away faces, etc.
-    - Final threshold is clamped to [0.28, 0.58] to prevent extreme false positives
+    - Final threshold is clamped to [0.29, 0.58] to prevent extreme false positives
       or false negatives.
     """
 
     # --- Calibration constants ---
     BASE_THRESHOLD        = 0.45   # Neutral starting point
-    MIN_THRESHOLD         = 0.28   # Absolute floor — allows very challenging matches
+    MIN_THRESHOLD         = 0.29   # Absolute floor — allows very challenging matches
     MAX_THRESHOLD         = 0.58   # Absolute ceiling — prevents false positives in ideal shots
 
     # Brightness boundaries

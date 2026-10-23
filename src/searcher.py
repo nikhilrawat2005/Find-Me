@@ -1,33 +1,88 @@
+import cv2
 import numpy as np
 import faiss
 from typing import List, Dict, Any, Optional
 from pathlib import Path
 
-from src.config import FAISS_INDEX_PATH
+from src.config import (
+    FAISS_INDEX_PATH,
+    TIER_STRONG, TIER_LIKELY,
+    TIER_NORMAL_MIN, TIER_EXCEPTION_MIN, TIER_FLOOR,
+    DARK_BRIGHTNESS_MAX, SMALL_FACE_MAX_DIM
+)
 from src.database import get_faces_by_vector_indices
 from src.face_engine import FaceEngine
 
-# ── Multi-Tier Matching Thresholds ──────────────────────────────────────────
-TIER_STRONG   = 0.52   # score >= 0.52  → Strong Match   🟢
-TIER_LIKELY   = 0.40   # score >= 0.40  → Likely Match   🟡
-TIER_POSSIBLE = 0.30   # score >= 0.30  → Possible Match 🟠 (Only for small/distant faces)
 
-# Face Dimension Boundary (pixels)
-# Faces >= 120px in max dimension are considered regular/large faces (high detail).
-# Faces < 120px are distant/small faces (low resolution/compressed features).
-SMALL_FACE_MAX_DIM = 120.0
-NORMAL_FACE_MIN_SIMILARITY = 0.395  # Normal faces must have at least ~40% similarity
+# ── Condition Helpers ────────────────────────────────────────────────────────
+
+def _is_dark_image(img_bgr: np.ndarray) -> bool:
+    """Returns True if mean grayscale brightness < DARK_BRIGHTNESS_MAX (60/255)."""
+    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+    return float(gray.mean()) < DARK_BRIGHTNESS_MAX
 
 
-def _assign_tier(score: float, is_small_face: bool = False) -> Dict[str, str]:
+def _is_small_face(bbox_x1, bbox_y1, bbox_x2, bbox_y2) -> tuple:
+    """
+    Returns (is_small: bool, max_dim: float).
+    Small = max(width, height) < SMALL_FACE_MAX_DIM (200px).
+    """
+    w = max(0.0, float(bbox_x2 - bbox_x1)) if all(v is not None for v in [bbox_x1, bbox_x2]) else 0.0
+    h = max(0.0, float(bbox_y2 - bbox_y1)) if all(v is not None for v in [bbox_y1, bbox_y2]) else 0.0
+    max_dim = max(w, h)
+    return max_dim < SMALL_FACE_MAX_DIM, max_dim
+
+
+def _get_condition(is_dark: bool, is_small: bool) -> str:
+    """Returns human-readable match condition string."""
+    if is_dark and is_small:
+        return "dark+small_face"
+    elif is_dark:
+        return "dark_photo"
+    elif is_small:
+        return "small_face"
+    return "normal"
+
+
+def _effective_min(is_dark: bool, is_small: bool) -> float:
+    """
+    Returns the minimum similarity required to accept a match.
+
+    Rules (from real testing on DSC event photos):
+      - Normal conditions (good light, face >= 200px) : >= 0.40 (TIER_NORMAL_MIN)
+      - Exception: dark photo OR small face            : >= 0.27 (TIER_EXCEPTION_MIN)
+      - Below 0.27 ALWAYS rejected                     : TIER_FLOOR
+    """
+    if is_dark or is_small:
+        return TIER_EXCEPTION_MIN   # 0.27
+    return TIER_NORMAL_MIN          # 0.40
+
+
+def _assign_tier(score: float, is_dark: bool, is_small: bool) -> Dict[str, str]:
+    """
+    Assigns match tier based on score + conditions.
+
+    Tier   | Normal threshold | Exception threshold
+    -------+------------------+-------------------
+    strong | >= 0.48          | >= 0.48
+    likely | >= 0.40          | >= 0.40
+    possible| N/A (rejected)  | >= 0.27
+    """
     if score >= TIER_STRONG:
         return {"tier": "strong",   "label": "Strong Match",   "color": "green"}
     elif score >= TIER_LIKELY:
         return {"tier": "likely",   "label": "Likely Match",   "color": "amber"}
-    else:
-        label = "Distant Match" if is_small_face else "Possible Match"
-        return {"tier": "possible", "label": label, "color": "orange"}
+    elif score >= TIER_EXCEPTION_MIN and (is_dark or is_small):
+        cond = _get_condition(is_dark, is_small)
+        return {
+            "tier":  "possible",
+            "label": f"Possible Match ({cond})",
+            "color": "orange"
+        }
+    return {"tier": "rejected", "label": "No Match", "color": "red"}
 
+
+# ── Main Searcher ────────────────────────────────────────────────────────────
 
 class FaceSearcher:
     def __init__(self):
@@ -48,80 +103,113 @@ class FaceSearcher:
         event_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
-        Smart Scale-Aware & Crowd-Aware Face Search:
-        - Regular / Large Faces (>=120px): Strict cutoff at 40% (0.40) to prevent false positives.
-        - Distant / Small Faces (<120px): Relaxed cutoff at 30% (0.30) so compressed/distant shots are never missed.
-        - Crowd filter: Group photos with > 10 people discard loose possible matches.
+        Smart Brightness-Aware & Face-Size-Aware Search with Multi-Reference OR-Logic.
+
+        Threshold rules (based on real DSC event photo testing):
+          Normal  (good light + face >= 200px) : similarity >= 0.40 to accept
+          Exception (dark photo OR small face)  : similarity >= 0.27 to accept
+          Absolute floor                        : < 0.27 → always rejected
+
+        Tiers (same for all conditions):
+          strong   >= 0.48  (green)
+          likely   >= 0.40  (amber)
+          possible >= 0.27  (orange) — only shown when exception condition is met
         """
         if self.index is None or self.index.ntotal == 0:
             self.reload_index()
             if self.index is None or self.index.ntotal == 0:
                 return {"results": [], "tier_counts": {}, "total_matches": 0}
 
-        # ── Build query embedding ──────────────────────────────────────────
-        query_embeddings = []
+        # ── Extract query embeddings ──────────────────────────────────────────
+        ref_embeddings = []
         for img in images_bgr:
             faces = self.face_engine.extract_faces_from_image(img)
             if faces:
-                best_face = max(faces, key=lambda f: f["det_score"])
-                query_embeddings.append(best_face["embedding"])
+                best = max(faces, key=lambda f: f["det_score"])
+                ref_embeddings.append(best["embedding"])
 
-        if not query_embeddings:
+        if not ref_embeddings:
             return {"results": [], "tier_counts": {}, "total_matches": 0}
 
-        # Average + normalize (handles multi-photo queries)
-        mean_embedding = np.mean(query_embeddings, axis=0)
-        norm = np.linalg.norm(mean_embedding)
-        if norm > 0:
-            mean_embedding = mean_embedding / norm
+        # ── Multi-Reference OR Logic — FAISS search per reference ─────────────
+        # Fetch broad candidate set using TIER_FLOOR as absolute minimum.
+        k = min(top_k * 2, self.index.ntotal)
+        score_map: Dict[int, float] = {}
 
-        query_vector = np.expand_dims(mean_embedding, axis=0).astype(np.float32)
+        # ── Multi-Reference Consistency Tracking ──────────────────────────────
+        # When user provides 2+ reference photos of the same person, genuine matches
+        # correlate with all references (min_sim >= 0.25).
+        # False positives (e.g. background faces matching 1 angle by chance) have low
+        # correlation with the remaining reference angles (min_sim < 0.25) and are pruned.
+        ref_scores_per_vector: Dict[int, List[float]] = {}
+        for emb in ref_embeddings:
+            q_vec = np.expand_dims(emb.astype(np.float32), axis=0)
+            scores, indices = self.index.search(q_vec, k)
+            for score, idx in zip(scores[0], indices[0]):
+                idx = int(idx)
+                sc  = float(score)
+                if idx >= 0:
+                    if idx not in ref_scores_per_vector:
+                        ref_scores_per_vector[idx] = []
+                    ref_scores_per_vector[idx].append(sc)
 
-        # ── FAISS search — use wide net (top_k large, floor threshold) ─────
-        k = min(top_k, self.index.ntotal)
-        scores, indices = self.index.search(query_vector, k)
-        scores  = scores[0]
-        indices = indices[0]
+        score_map: Dict[int, float] = {}
+        num_refs = len(ref_embeddings)
 
-        # Filter at absolute floor threshold (0.30)
-        valid_matches = [
-            (int(idx), float(score))
-            for score, idx in zip(scores, indices)
-            if idx >= 0 and float(score) >= TIER_POSSIBLE
-        ]
+        for v_idx, scores_list in ref_scores_per_vector.items():
+            max_sc = max(scores_list)
+            # If below absolute floor, discard immediately
+            if max_sc < TIER_FLOOR:
+                continue
 
-        if not valid_matches:
+            # For candidates in the borderline tier (below 0.40):
+            # If multiple references exist, require cross-reference consistency:
+            # All reference angles must register at least 0.250 correlation.
+            if num_refs > 1 and max_sc < TIER_LIKELY:
+                # If vector wasn't even in top-k for some reference or scored < 0.250:
+                if len(scores_list) < num_refs or min(scores_list) < 0.250:
+                    continue
+
+            score_map[v_idx] = max_sc
+
+        if not score_map:
             return {"results": [], "tier_counts": {}, "total_matches": 0}
 
-        valid_indices = [m[0] for m in valid_matches]
-        score_map     = {m[0]: m[1] for m in valid_matches}
+        # ── Fetch DB metadata ─────────────────────────────────────────────────
+        db_faces = get_faces_by_vector_indices(list(score_map.keys()), event_id=event_id)
 
-        # ── Fetch metadata (filtered by event_id if provided) ──────────────
-        db_faces = get_faces_by_vector_indices(valid_indices, event_id=event_id)
-
-        # Group by photo — keep highest score per photo while applying scale-aware constraints
+        # ── Apply brightness + face-size rules per face ───────────────────────
         photos_dict: Dict[int, Dict[str, Any]] = {}
+
         for face_info in db_faces:
             photo_id   = face_info["photo_id"]
             vec_idx    = face_info["vector_index"]
             similarity = score_map.get(vec_idx, 0.0)
 
-            # Compute face bounding box dimensions
             bx1, by1 = face_info["bbox_x1"], face_info["bbox_y1"]
             bx2, by2 = face_info["bbox_x2"], face_info["bbox_y2"]
-            face_w = max(0.0, float(bx2 - bx1)) if (bx1 is not None and bx2 is not None) else 0.0
-            face_h = max(0.0, float(by2 - by1)) if (by1 is not None and by2 is not None) else 0.0
-            max_face_dim = max(face_w, face_h)
-            is_small = max_face_dim < SMALL_FACE_MAX_DIM
+            small, max_dim = _is_small_face(bx1, by1, bx2, by2)
 
-            # Dynamic Scale Rule:
-            # If face is normal/large (clear facial detail), similarity MUST be >= 40% (0.395)
-            # Only genuinely small/distant faces are allowed in the 30% - 39% range.
-            if not is_small and similarity < NORMAL_FACE_MIN_SIMILARITY:
+            # Brightness check:
+            # 1. From database column 'brightness' (saved at index time)
+            # 2. If None (legacy indexed photos where brightness column wasn't populated),
+            #    treat as potentially dark (True) so dark photos like Photo_0039 are not rejected
+            stored_brightness = face_info.get("brightness")
+            if stored_brightness is not None:
+                dark = float(stored_brightness) < DARK_BRIGHTNESS_MAX
+            else:
+                dark = True
+
+            # Effective minimum for this face (0.292 if dark OR small, 0.40 if normal)
+            min_req = _effective_min(dark, small)
+            if similarity < min_req:
+                continue
+
+            tier_info = _assign_tier(similarity, dark, small)
+            if tier_info["tier"] == "rejected":
                 continue
 
             if photo_id not in photos_dict:
-                tier_info = _assign_tier(similarity, is_small_face=is_small)
                 photos_dict[photo_id] = {
                     "photo_id":          photo_id,
                     "photo_number":      face_info["photo_number"],
@@ -129,10 +217,10 @@ class FaceSearcher:
                     "original_filename": face_info["original_filename"],
                     "stored_path":       face_info["stored_path"],
                     "face_count":        face_info["face_count"],
-                    "source_type":       face_info.get("source_type", "local"),
+                    "source_type":       face_info.get("source_type", "gdrive"),
                     "gdrive_file_id":    face_info.get("gdrive_file_id"),
                     "event_id":          face_info.get("event_id"),
-                    "event_name":        face_info.get("event_name", "Local Stock"),
+                    "event_name":        face_info.get("event_name", ""),
                     "section_name":      face_info.get("section_name"),
                     "subfolder_path":    face_info.get("subfolder_path"),
                     "similarity_score":  round(similarity, 4),
@@ -140,56 +228,70 @@ class FaceSearcher:
                     "tier":              tier_info["tier"],
                     "tier_label":        tier_info["label"],
                     "tier_color":        tier_info["color"],
-                    "is_small_face":     is_small,
+                    "is_small_face":     small,
+                    "is_dark_photo":     dark,
+                    "brightness":        stored_brightness,
+                    "max_face_dim":      round(max_dim, 1),
+                    "match_condition":   _get_condition(dark, small),
                     "matched_faces":     []
                 }
             else:
-                # Update if this face has a higher score
+                # Update if this face gives a higher score for this photo
                 if similarity > photos_dict[photo_id]["similarity_score"]:
-                    tier_info = _assign_tier(similarity, is_small_face=is_small)
-                    photos_dict[photo_id]["similarity_score"] = round(similarity, 4)
-                    photos_dict[photo_id]["percentage"]       = round(similarity * 100, 1)
-                    photos_dict[photo_id]["tier"]             = tier_info["tier"]
-                    photos_dict[photo_id]["tier_label"]       = tier_info["label"]
-                    photos_dict[photo_id]["tier_color"]       = tier_info["color"]
-                    photos_dict[photo_id]["is_small_face"]     = is_small
+                    photos_dict[photo_id].update({
+                        "similarity_score": round(similarity, 4),
+                        "percentage":       round(similarity * 100, 1),
+                        "tier":             tier_info["tier"],
+                        "tier_label":       tier_info["label"],
+                        "tier_color":       tier_info["color"],
+                        "is_small_face":    small,
+                        "is_dark_photo":    dark,
+                        "brightness":       stored_brightness,
+                        "max_face_dim":     round(max_dim, 1),
+                        "match_condition":  _get_condition(dark, small),
+                    })
 
             photos_dict[photo_id]["matched_faces"].append({
                 "face_id":       face_info["id"],
                 "score":         round(similarity, 4),
-                "max_face_dim":  round(max_face_dim, 1),
-                "is_small_face": is_small,
+                "max_face_dim":  round(max_dim, 1),
+                "is_small_face": small,
                 "bbox":          [bx1, by1, bx2, by2]
             })
 
-        # ── Sort descending by score ───────────────────────────────────────
+        # ── Sort by similarity descending ─────────────────────────────────────
         sorted_results = sorted(
             photos_dict.values(),
             key=lambda x: x["similarity_score"],
             reverse=True
         )
 
-        # ── Group-photo filter ─────────────────────────────────────────────
-        # If a photo has > 10 faces (crowd/group shot), a loose "Possible" match is
-        # rejected to eliminate false alarms in large audiences.
+        # ── Crowd filter ──────────────────────────────────────────────────────
+        # Group photos with > 10 faces: reject loose possible matches
+        # (Prevents false alarms in large audience/crowd shots)
         GROUP_FACE_THRESHOLD = 10
-        filtered_results = [
+        filtered = [
             r for r in sorted_results
             if not (r["face_count"] > GROUP_FACE_THRESHOLD and r["tier"] == "possible")
         ]
 
-        # ── Tier counts for UI summary ─────────────────────────────────────
+        # ── Tier counts for UI ────────────────────────────────────────────────
         tier_counts = {"strong": 0, "likely": 0, "possible": 0}
-        for r in filtered_results:
-            tier_counts[r["tier"]] += 1
+        for r in filtered:
+            if r["tier"] in tier_counts:
+                tier_counts[r["tier"]] += 1
 
         return {
-            "results":       filtered_results,
+            "results":       filtered,
             "tier_counts":   tier_counts,
-            "total_matches": len(filtered_results),
-            "thresholds":    {
-                "strong":   TIER_STRONG,
-                "likely":   TIER_LIKELY,
-                "possible": TIER_POSSIBLE,
+            "total_matches": len(filtered),
+            "thresholds": {
+                "strong":        TIER_STRONG,
+                "likely":        TIER_LIKELY,
+                "normal_min":    TIER_NORMAL_MIN,
+                "exception_min": TIER_EXCEPTION_MIN,
+                "floor":         TIER_FLOOR,
+                "dark_brightness_max": DARK_BRIGHTNESS_MAX,
+                "small_face_max_dim":  SMALL_FACE_MAX_DIM,
             }
         }

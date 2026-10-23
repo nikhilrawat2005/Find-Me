@@ -3,1693 +3,1126 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FIND ME - AI Face Recognition & Media Search</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>FIND ME — Event Photo Discovery</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+
+  <!-- Clean fonts: Plus Jakarta Sans + Inter + JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50:  '#f5f7fa',
+              100: '#eef2f6',
+              200: '#e2e8f0',
+              300: '#cbd5e1',
+              400: '#94a3b8',
+              500: '#64748b',
+              600: '#475569',
+              700: '#334155',
+              800: '#1e293b',
+              900: '#0f172a',
+              950: '#0b1120'
+            },
+            accent: {
+              DEFAULT: '#2563eb',
+              hover: '#1d4ed8',
+              light: '#eff6ff'
+            }
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+
   <style>
-    :root {
-      --bg-pitch: #03060d;
-      --bg-surface: #070e1c;
-      --neon-blue: #2563eb;
-      --neon-glow: #00e5ff;
-      --border-blue: rgba(0, 149, 255, 0.22);
-    }
     body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      background-color: var(--bg-pitch);
-      background-image: 
-        radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0, 102, 255, 0.12), transparent 70%),
-        linear-gradient(to bottom, #03060d 0%, #050a14 100%);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
     }
-    .font-mono { font-family: 'JetBrains+Mono', monospace; }
-    #cameraVideo { transform: scaleX(-1); } /* Mirror for selfie feel */
-    
-    /* Glowing electric cyan & blue borders */
-    .glow-border {
-      border: 1px solid rgba(0, 195, 255, 0.35);
-      box-shadow: 0 0 15px rgba(0, 170, 255, 0.15), inset 0 0 15px rgba(0, 170, 255, 0.05);
-    }
-    .glow-card {
-      background: linear-gradient(180deg, rgba(8, 17, 34, 0.85) 0%, rgba(4, 9, 20, 0.95) 100%);
-      border: 1px solid rgba(0, 136, 255, 0.25);
-      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    .glow-card:hover {
-      border-color: rgba(0, 217, 255, 0.6);
-      box-shadow: 0 0 25px rgba(0, 160, 255, 0.2), inset 0 0 10px rgba(0, 200, 255, 0.08);
-      transform: translateY(-2px);
-    }
-    .glow-card-active {
-      background: linear-gradient(180deg, rgba(10, 25, 50, 0.95) 0%, rgba(4, 12, 26, 0.98) 100%);
-      border: 1px solid #00c3ff !important;
-      box-shadow: 0 0 30px rgba(0, 195, 255, 0.35), inset 0 0 20px rgba(0, 195, 255, 0.1) !important;
-    }
-    .neon-line {
-      height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(0, 195, 255, 0.7), transparent);
-    }
-    .tab-active {
-      background: #0066ff;
-      color: #ffffff;
-      box-shadow: 0 0 20px rgba(0, 102, 255, 0.6);
-    }
-    .tab-inactive {
-      background: transparent;
-      color: #94a3b8;
-    }
-    .tab-inactive:hover {
-      color: #f1f5f9;
-      background: rgba(255, 255, 255, 0.04);
-    }
-    /* Sleek custom scrollbars */
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* Custom sleek scrollbar */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #03060d; }
-    ::-webkit-scrollbar-thumb { background: #0c2044; border-radius: 4px; }
-    ::-webkit-scrollbar-thumb:hover { background: #0077ff; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    #cameraVideo { transform: scaleX(-1); }
   </style>
 </head>
-<body class="text-slate-100 min-h-screen antialiased flex flex-col selection:bg-blue-600 selection:text-white">
+<body class="min-h-screen flex flex-col justify-between selection:bg-blue-600 selection:text-white">
 
-  <!-- Header -->
-  <header class="border-b border-blue-950/80 bg-[#040813]/90 backdrop-blur-md sticky top-0 z-50 px-6 py-3.5 flex items-center justify-between">
-    <div class="flex items-center space-x-3.5">
-      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-700 via-blue-600 to-cyan-400 flex items-center justify-center text-xl font-bold shadow-[0_0_20px_rgba(0,140,255,0.45)] text-white">
-        <i class="fa-solid fa-face-smile"></i>
-      </div>
-      <div>
-        <div class="flex items-center space-x-2">
-          <h1 class="text-lg font-black tracking-tight text-white flex items-center gap-1.5">
-            FIND<span class="text-cyan-400">ME</span>
-          </h1>
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-950 border border-cyan-500/40 text-cyan-300">CORE v2.5</span>
-        </div>
-        <p class="text-[11px] text-slate-400 font-medium">Autonomous Face Recognition &amp; Vector Search</p>
-      </div>
-    </div>
-
-    <!-- Right Controls -->
-    <div class="flex items-center space-x-3">
-      <div id="statsBadge" class="hidden md:flex items-center space-x-3.5 bg-[#060c1c] border border-blue-900/60 px-4 py-1.5 rounded-xl text-xs text-slate-300 shadow-inner">
-        <span><i class="fa-solid fa-images text-blue-400 mr-1.5"></i><strong id="statPhotos" class="text-white font-mono font-bold">0</strong> Photos</span>
-        <span class="text-blue-900">|</span>
-        <span><i class="fa-solid fa-fingerprint text-cyan-400 mr-1.5"></i><strong id="statFaces" class="text-white font-mono font-bold">0</strong> Faces</span>
+  <!-- ── TOP NAVIGATION NAVBAR ──────────────────────────────────── -->
+  <header class="bg-white border-b border-slate-200/80 sticky top-0 z-40 px-6 py-3.5 shadow-sm">
+    <div class="max-w-7xl mx-auto flex items-center justify-between">
+      
+      <!-- Logo & Mode indicator -->
+      <div class="flex items-center gap-3">
+        <a href="javascript:void(0)" onclick="navigateTo('events')" class="flex items-center gap-2.5 group">
+          <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm shadow-blue-500/30 group-hover:bg-blue-700 transition">
+            <i class="fa-solid fa-camera-retro text-sm"></i>
+          </div>
+          <div>
+            <span class="text-base font-bold text-slate-900 tracking-tight">FIND ME</span>
+            <span class="text-[11px] font-medium text-slate-600 hidden sm:inline ml-1.5 px-2 py-0.5 bg-slate-100 rounded-md border border-slate-200">Face Recognition Engine</span>
+          </div>
+        </a>
       </div>
 
-      <!-- Local Stock Scan Button -->
-      <button id="btnIndex" title="Scan local/ folder and subfolders" class="px-3.5 py-1.5 bg-[#071126] hover:bg-blue-950 border border-blue-800/60 hover:border-cyan-500/60 transition rounded-xl text-xs font-semibold flex items-center space-x-2 text-slate-200 active:scale-95">
-        <i class="fa-solid fa-folder-tree text-cyan-400"></i>
-        <span class="hidden sm:inline">Scan Local</span>
-      </button>
+      <!-- Center Active Location Indicator -->
+      <div id="navEventIndicator" class="hidden items-center gap-2 text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg">
+        <button onclick="navigateTo('events')" class="hover:text-blue-600 flex items-center gap-1 transition">
+          <i class="fa-solid fa-arrow-left text-[10px]"></i> All Events
+        </button>
+        <span class="text-slate-300">/</span>
+        <span id="navActiveEventTitle" class="text-slate-900 font-semibold truncate max-w-[200px]">Freshers 2026</span>
+      </div>
 
-      <!-- Sync / Add Event Button -->
-      <button id="btnOpenGDriveModal" title="Sync or Add Event from Google Drive" class="px-4 py-2 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 transition rounded-xl text-xs font-bold flex items-center space-x-2 shadow-[0_0_20px_rgba(0,180,255,0.3)] active:scale-95 text-white">
-        <i class="fa-brands fa-google-drive text-sm"></i>
-        <span>Add / Sync Event</span>
-      </button>
+      <!-- Quick Action Buttons -->
+      <div class="flex items-center gap-2">
+        <button onclick="openLocalModal()" class="px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition flex items-center gap-1.5">
+          <i class="fa-regular fa-folder-open text-slate-500"></i>
+          <span class="hidden sm:inline">Add Local Folder</span>
+        </button>
+        <button onclick="openGDriveModal()" class="px-3.5 py-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition flex items-center gap-1.5">
+          <i class="fa-brands fa-google-drive"></i>
+          <span class="hidden sm:inline">Add Google Drive</span>
+        </button>
+      </div>
+
     </div>
   </header>
 
-  <!-- Visual Event Grid Selector (Landing Sections) -->
-  <section class="max-w-7xl w-full mx-auto px-6 pt-6 pb-2">
-    <div class="flex items-center justify-between mb-3">
-      <div class="flex items-center space-x-2">
-        <div class="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#00e5ff] animate-pulse"></div>
-        <h2 class="text-xs font-mono font-bold uppercase tracking-widest text-slate-300">Active Events &amp; Collections</h2>
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <!-- ── PAGE 1: EVENT DIRECTORY / HUB (Default Landing) ─────────── -->
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <main id="pageEvents" class="max-w-7xl w-full mx-auto px-6 py-8 flex-1 space-y-8">
+    
+    <!-- Hero / Header Area -->
+    <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-slate-200">
+      <div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Events & Photo Collections</h1>
+        <p class="text-sm text-slate-500 mt-1">Select an event collection to upload reference photos and search matching faces.</p>
       </div>
-      <div class="flex items-center space-x-2">
-        <!-- Re-Sync Incremental -->
-        <button id="btnResyncEvent" onclick="resyncCurrentEvent(false)" title="Re-sync event (Preserves existing numbers, appends only new photos from Drive)" class="hidden px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-[#071530] border border-blue-800/80 text-cyan-300 hover:border-cyan-400 hover:shadow-[0_0_12px_rgba(0,195,255,0.25)] transition">
-          <i class="fa-solid fa-rotate mr-1"></i> Update Data
+
+      <!-- Top Shifter Filter: All vs Local vs Google Drive -->
+      <div class="flex items-center bg-slate-200/70 p-1 rounded-xl text-xs font-semibold text-slate-600">
+        <button onclick="setSourceFilter('all')" id="tabFilterAll" class="px-3.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition">
+          All Collections (<span id="countAllEvents">0</span>)
         </button>
-        <!-- Fresh Reset -->
-        <button id="btnFreshResetEvent" onclick="resyncCurrentEvent(true)" title="Clean & Fresh Re-Index" class="hidden px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-amber-950/40 border border-amber-800/60 text-amber-300 hover:border-amber-400 transition">
-          <i class="fa-solid fa-arrows-rotate mr-1"></i> Reset Data
+        <button onclick="setSourceFilter('local')" id="tabFilterLocal" class="px-3.5 py-1.5 rounded-lg hover:text-slate-900 transition flex items-center gap-1.5">
+          <i class="fa-regular fa-folder text-slate-500"></i> Local Folders (<span id="countLocalEvents">0</span>)
         </button>
-        <!-- Delete Event -->
-        <button id="btnDeleteEvent" onclick="deleteCurrentEvent()" title="Delete selected event" class="hidden px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-red-950/40 border border-red-800/60 text-red-300 hover:border-red-400 transition">
-          <i class="fa-solid fa-trash-can mr-1"></i> Delete
+        <button onclick="setSourceFilter('gdrive')" id="tabFilterGDrive" class="px-3.5 py-1.5 rounded-lg hover:text-slate-900 transition flex items-center gap-1.5">
+          <i class="fa-brands fa-google-drive text-blue-600"></i> Google Drive (<span id="countGDriveEvents">0</span>)
         </button>
       </div>
     </div>
 
-    <!-- Event Cards Scrollable Container -->
-    <div id="eventsGrid" class="flex gap-3 overflow-x-auto pb-3 pt-1 scrollbar-none">
-      <!-- Injected by loadEvents() as modern glowing cards -->
-      <div class="px-5 py-3.5 rounded-xl border border-blue-950/80 bg-[#060c1a]/60 text-slate-500 text-xs flex items-center gap-2">
-        <i class="fa-solid fa-spinner animate-spin text-cyan-400"></i>
-        <span>Loading events...</span>
+    <!-- Search Bar & Controls -->
+    <div class="flex flex-col sm:flex-row gap-3">
+      <div class="relative flex-1">
+        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+        <input type="text" id="eventSearchInput" oninput="filterEventsList()" placeholder="Search events by name, source or date..." class="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition shadow-sm">
       </div>
-    </div>
-  </section>
-
-  <!-- Glowing Neon Divider -->
-  <div class="max-w-7xl w-full mx-auto px-6 mb-4">
-    <div class="neon-line"></div>
-  </div>
-
-  <!-- Main -->
-  <main class="flex-1 max-w-7xl w-full mx-auto p-6 pt-0 grid grid-cols-1 lg:grid-cols-12 gap-8">
-
-    <!-- ── Left Column ─────────────────────────────────────────────────── -->
-    <section class="lg:col-span-4 space-y-5">
-      <div class="bg-[#050b18]/90 border border-cyan-500/20 rounded-2xl p-6 shadow-[0_0_30px_rgba(0,100,255,0.08)] space-y-4 backdrop-blur">
-
-        <!-- Title -->
-        <div>
-          <h2 class="text-base font-bold text-white flex items-center tracking-tight">
-            <i class="fa-solid fa-camera-retro text-cyan-400 mr-2.5"></i> Reference Photo
-          </h2>
-          <p class="text-xs text-slate-400 mt-1 leading-relaxed">
-            Upload selfie or capture live. Multi-tier scale search will scan all event subfolders seamlessly.
-          </p>
-        </div>
-
-        <!-- ── Input Mode Tabs ─────────────────────────────────────────── -->
-        <div class="flex rounded-xl overflow-hidden border border-blue-900/60 bg-[#030713] text-xs font-semibold p-1">
-          <button id="tabUpload" onclick="switchTab('upload')"
-            class="tab-active flex-1 py-2 flex items-center justify-center gap-1.5 transition rounded-lg font-medium">
-            <i class="fa-solid fa-arrow-up-from-bracket text-[11px]"></i> Upload Photo
-          </button>
-          <button id="tabCamera" onclick="switchTab('camera')"
-            class="tab-inactive flex-1 py-2 flex items-center justify-center gap-1.5 transition rounded-lg font-medium">
-            <i class="fa-solid fa-camera text-[11px]"></i> Live Camera
-          </button>
-        </div>
-
-        <!-- ── UPLOAD PANEL ────────────────────────────────────────────── -->
-        <div id="panelUpload">
-          <div id="dropzone" class="border-2 border-dashed border-blue-900/60 hover:border-cyan-400/80 transition-all rounded-xl p-6 text-center cursor-pointer bg-[#050a17]/80 hover:bg-[#091226]/80 group">
-            <input type="file" id="fileInput" multiple accept="image/*" class="hidden">
-            <i class="fa-solid fa-cloud-arrow-up text-3xl text-blue-500/70 group-hover:text-cyan-400 transition mb-3 block"></i>
-            <p class="text-sm font-semibold text-slate-200 group-hover:text-white transition">Drag &amp; drop or click to upload</p>
-            <p class="text-xs text-slate-500 mt-1">PNG, JPG, WEBP &nbsp;·&nbsp; Max 4 images</p>
-          </div>
-        </div>
-
-        <!-- ── CAMERA PANEL ────────────────────────────────────────────── -->
-        <div id="panelCamera" class="hidden space-y-3">
-
-          <!-- Video preview -->
-          <div class="relative rounded-xl overflow-hidden bg-black border border-blue-900/70" style="aspect-ratio:4/3">
-            <video id="cameraVideo" autoplay playsinline muted
-              class="w-full h-full object-cover"></video>
-
-            <!-- Overlay when camera not started -->
-            <div id="cameraPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-500 space-y-2">
-              <i class="fa-solid fa-video-slash text-4xl text-blue-900/60"></i>
-              <p class="text-xs">Camera not started</p>
-            </div>
-
-            <!-- Face guide oval — color changes on detection -->
-            <div id="cameraGuide" class="hidden absolute inset-0 flex flex-col items-center justify-center pointer-events-none gap-2">
-              <div id="faceOval" class="w-36 h-44 rounded-full border-[3px] border-dashed transition-all duration-300"
-                style="border-color:rgba(56,189,248,0.55)"></div>
-              <!-- Status label under oval -->
-              <div id="faceStatusLabel" class="px-3 py-0.5 rounded-full text-[11px] font-bold backdrop-blur-sm"
-                style="background:rgba(0,0,0,0.65);color:#94a3b8">
-                Align face in oval
-              </div>
-            </div>
-
-            <!-- Countdown ring overlay (shown just before capture) -->
-            <div id="countdownOverlay" class="hidden absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div id="countdownNum" class="text-6xl font-black text-cyan-300 drop-shadow-lg" style="text-shadow:0 0 20px rgba(6,182,212,0.8)"></div>
-            </div>
-
-            <!-- Capture count badge -->
-            <div id="captureBadge" class="hidden absolute top-2 left-2 px-2 py-0.5 rounded bg-blue-600/90 text-[11px] font-bold text-white shadow">
-              0 / 4
-            </div>
-
-            <!-- Auto mode badge -->
-            <div id="autoModeBadge" class="hidden absolute top-2 right-2 px-2 py-0.5 rounded bg-cyan-600/90 text-[10px] font-bold text-white flex items-center gap-1 shadow">
-              <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse inline-block"></span> AUTO
-            </div>
-          </div>
-
-          <!-- Camera error message -->
-          <div id="cameraError" class="hidden bg-red-950/60 border border-red-800/50 rounded-xl p-3 text-xs text-red-300 flex items-start gap-2">
-            <i class="fa-solid fa-circle-exclamation mt-0.5 shrink-0"></i>
-            <div>
-              <p id="cameraErrorMsg" class="font-semibold">Camera unavailable.</p>
-              <p class="text-red-400/80 mt-0.5">Switch to <strong>Upload Photo</strong> tab to continue.</p>
-            </div>
-          </div>
-
-          <!-- Camera controls -->
-          <div class="flex gap-2">
-            <button id="btnStartCamera" onclick="startCamera()"
-              class="flex-1 py-2 bg-blue-950/80 hover:bg-blue-900/80 text-blue-200 border border-blue-800/60 transition rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-95">
-              <i class="fa-solid fa-video"></i> Start Camera
-            </button>
-            <button id="btnCapture" onclick="captureFrame()" disabled
-              class="flex-1 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed transition rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-95 text-white shadow-md shadow-blue-600/20">
-              <i class="fa-solid fa-camera-retro"></i> Manual
-            </button>
-            <button id="btnStopCamera" onclick="stopCamera()" disabled
-              class="py-2 px-3 bg-[#0a1020] hover:bg-red-950/60 disabled:opacity-40 disabled:cursor-not-allowed border border-blue-950 transition rounded-xl text-xs font-semibold active:scale-95" title="Stop camera">
-              <i class="fa-solid fa-stop text-red-400"></i>
-            </button>
-          </div>
-          <!-- Auto-detect status line -->
-          <div id="autoStatusLine" class="hidden text-center">
-            <p id="autoStatusText" class="text-[11px] text-cyan-400 font-medium">
-              <i class="fa-solid fa-circle-dot animate-pulse mr-1"></i>Auto-capture active — look into the oval
-            </p>
-          </div>
-          <p class="text-[10px] text-slate-500 text-center">Tip: Face multiple angles for better accuracy (max 4 captures)</p>
-        </div>
-
-        <!-- ── Shared: Thumbnails preview ──────────────────────────────── -->
-        <div id="previewContainer" class="hidden">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-[11px] text-slate-400 font-medium">Selected photos</span>
-            <button onclick="clearAllFiles()" class="text-[10px] text-red-400 hover:text-red-300 transition">
-              <i class="fa-solid fa-trash-can mr-1"></i>Clear all
-            </button>
-          </div>
-          <div id="thumbGrid" class="grid grid-cols-4 gap-2"></div>
-        </div>
-
-        <!-- ── 3-Tier Info ──────────────────────────────────────────────── -->
-        <div class="bg-[#050a17]/90 border border-blue-950/90 rounded-xl p-3 space-y-2">
-          <p class="text-[11px] font-semibold text-cyan-300 flex items-center">
-            <i class="fa-solid fa-layer-group text-blue-400 mr-1.5"></i> 3-Level Smart Search
-          </p>
-          <div class="space-y-1.5 text-[11px]">
-            <div class="flex items-center justify-between">
-              <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span><span class="text-slate-300">Strong Match</span></span>
-              <span class="text-cyan-400/70 font-mono">score ≥ 0.52</span>
-            </div>
-            <div class="flex items-center justify-between">
-              <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-blue-400 inline-block"></span><span class="text-slate-300">Likely Match</span></span>
-              <span class="text-blue-400/70 font-mono">0.40 – 0.52</span>
-            </div>
-            <div class="flex items-center justify-between">
-              <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500 inline-block"></span><span class="text-slate-300">Possible Match</span></span>
-              <span class="text-sky-400/70 font-mono">0.30 – 0.40</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Search Button -->
-        <button id="btnSearch"
-          class="w-full py-3.5 bg-gradient-to-r from-blue-600 via-blue-500 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-bold rounded-xl shadow-[0_0_25px_rgba(0,140,255,0.4)] border border-cyan-400/40 hover:border-cyan-300 transition active:scale-[0.98] flex items-center justify-center space-x-2 tracking-wide">
-          <i class="fa-solid fa-magnifying-glass"></i>
-          <span>Search Across Event Photos</span>
+      <div class="flex items-center gap-2">
+        <button onclick="loadEvents()" class="px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition shadow-sm">
+          <i class="fa-solid fa-arrows-rotate text-slate-400"></i> Refresh
         </button>
       </div>
+    </div>
 
-      <!-- Protection Note -->
-      <div class="bg-[#0b1329]/60 border border-blue-950/80 rounded-xl p-4 text-xs text-slate-400 space-y-2">
-        <div class="flex items-center text-cyan-300 font-semibold">
-          <i class="fa-solid fa-shield-halved text-cyan-400 mr-2"></i> Non-Destructive Protection
-        </div>
-        <p>Original photos in <code class="text-cyan-300 font-mono">local/</code> are preserved. Indexed into <code class="text-blue-400 font-mono">data/processed_photos/</code> with FAISS.</p>
+    <!-- Event Cards Grid -->
+    <div id="eventsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      <!-- Loading Skeleton -->
+      <div class="col-span-full py-16 text-center text-slate-400 font-medium">
+        <i class="fa-solid fa-spinner animate-spin text-2xl text-blue-500 mb-2 block"></i>
+        Loading collections...
       </div>
-    </section>
-
-    <!-- ── Right Column: Results ───────────────────────────────────────── -->
-    <section class="lg:col-span-8 flex flex-col space-y-4 items-stretch">
-      <div class="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h2 class="text-lg font-bold text-white flex items-center">
-            <i class="fa-solid fa-bullseye text-cyan-400 mr-2.5"></i> Matched Output Photos
-          </h2>
-          <p id="resultStatus" class="text-xs text-slate-400 mt-0.5">Upload or capture reference photos on the left, then click "Search Person".</p>
-        </div>
-
-        <div class="flex items-center gap-3 flex-wrap">
-          <!-- Tier Summary Badges & Action Buttons -->
-          <div id="tierSummary" class="hidden flex flex-wrap items-center gap-2">
-            <span id="badgeStrong" class="hidden items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-cyan-950/70 border border-cyan-500/50 text-cyan-300">
-              <span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span><span id="countStrong">0</span> Strong
-            </span>
-            <span id="badgeLikely" class="hidden items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-950/70 border border-blue-500/50 text-blue-300">
-              <span class="w-2 h-2 rounded-full bg-blue-400 inline-block"></span><span id="countLikely">0</span> Likely
-            </span>
-            <span id="badgePossible" class="hidden items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-950/70 border border-sky-500/50 text-sky-300">
-              <span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span><span id="countPossible">0</span> Possible
-            </span>
-            <!-- Download All Matches ZIP -->
-            <button id="btnDownloadZip" onclick="downloadAllMatchesZip()" title="Download all matched photos as ZIP" class="px-3 py-1 rounded-full text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white flex items-center gap-1.5 shadow-md shadow-blue-500/20 transition active:scale-95">
-              <i class="fa-solid fa-file-zipper"></i> Download All
-            </button>
-            <!-- Export JSON metadata -->
-            <button id="btnExportJson" onclick="exportMatchesJson()" title="Download structured JSON results" class="px-3 py-1 rounded-full text-xs font-semibold bg-[#0b1329] hover:bg-blue-950/60 border border-blue-900/80 text-blue-200 flex items-center gap-1.5 transition active:scale-95">
-              <i class="fa-solid fa-code"></i> JSON
-            </button>
-          </div>
-        </div>
-      </div>
-
-
-      <!-- Live Sync Progress Card (Real-Time Background Tracker) -->
-      <div id="liveSyncCard" class="hidden bg-[#061229] border border-cyan-500/50 rounded-2xl p-4 shadow-xl shadow-cyan-950/40 space-y-3">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center space-x-2.5">
-            <div class="w-3 h-3 rounded-full bg-cyan-400 animate-ping"></div>
-            <span id="syncCardTitle" class="text-xs font-bold text-white tracking-wide">Syncing Drive Event...</span>
-          </div>
-          <span id="syncCardPercentage" class="text-xs font-mono font-bold text-cyan-400">0%</span>
-        </div>
-        <div class="w-full bg-[#030a16] h-2.5 rounded-full overflow-hidden border border-blue-950">
-          <div id="syncCardProgressBar" class="bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 h-full w-0 transition-all duration-300 rounded-full"></div>
-        </div>
-        <div class="flex items-center justify-between text-[11px] text-slate-400">
-          <span id="syncCardStatusMsg" class="truncate max-w-[80%] font-medium">Initializing pipeline...</span>
-          <span id="syncCardCounts" class="font-mono text-cyan-300">0 / 0</span>
-        </div>
-      </div>
-
-      <!-- Loader -->
-      <div id="loader" class="hidden py-24 flex flex-col items-center justify-center space-y-4">
-        <div class="w-12 h-12 border-4 border-blue-500/20 border-t-cyan-400 rounded-full animate-spin"></div>
-        <p id="loaderText" class="text-sm text-blue-300/80 font-medium">Searching across all confidence levels...</p>
-      </div>
-
-      <!-- Gallery Grid -->
-      <div id="resultsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 auto-rows-max content-start items-start"></div>
-    </section>
+    </div>
 
   </main>
 
-  <!-- ── Google Drive Sync Modal ───────────────────────────────────────────── -->
-  <div id="gdriveModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="bg-[#080e1e] border border-blue-900/60 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-      
-      <!-- Modal Header -->
-      <div class="px-6 py-4 border-b border-blue-950/80 flex items-center justify-between bg-[#040813]">
-        <div class="flex items-center space-x-2.5">
-          <div class="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-cyan-400">
-            <i class="fa-brands fa-google-drive text-base"></i>
-          </div>
-          <div>
-            <h3 class="text-sm font-bold text-white">Google Drive Integration</h3>
-            <p class="text-[11px] text-blue-300/70">Sync and index photos directly from a Google Drive folder</p>
-          </div>
-        </div>
-        <button onclick="closeGDriveModal()" class="text-slate-400 hover:text-white transition p-1 text-base">
-          <i class="fa-solid fa-xmark"></i>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <!-- ── PAGE 2: EVENT SEARCH & MATCH GALLERY ─────────────────────── -->
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <main id="pageSearch" class="hidden max-w-7xl w-full mx-auto px-6 py-6 flex-1 space-y-6">
+
+    <!-- Active Event Bar -->
+    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <button onclick="navigateTo('events')" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 flex items-center justify-center text-slate-600 transition" title="Back to All Events">
+          <i class="fa-solid fa-arrow-left"></i>
         </button>
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 id="searchEventTitle" class="text-xl font-bold text-slate-900 tracking-tight">Freshers 2026</h2>
+            <span id="searchEventBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">Local Folder</span>
+          </div>
+          <p id="searchEventMeta" class="text-xs text-slate-500 mt-0.5">1,997 photos indexed · 4 Camera Sources (Nikon D5200, Sony ZV-E10 M2...)</p>
+        </div>
       </div>
 
-      <!-- Modal Body -->
-      <div class="p-6 space-y-4 text-xs">
-        
-        <!-- Connection Status Card -->
-        <div id="gdriveStatusBox" class="p-3.5 rounded-xl border border-blue-950 bg-[#050a17] flex items-start gap-3">
-          <div id="gdriveStatusIcon" class="mt-0.5 text-base text-slate-400">
-            <i class="fa-solid fa-spinner animate-spin"></i>
+      <!-- Controls -->
+      <div class="flex items-center gap-2 text-xs font-semibold">
+        <button onclick="resyncCurrentEvent(false)" class="px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl transition flex items-center gap-1.5">
+          <i class="fa-solid fa-arrows-rotate text-slate-400"></i> Check for New Photos
+        </button>
+        <button onclick="deleteCurrentEvent()" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-xl transition flex items-center gap-1.5">
+          <i class="fa-regular fa-trash-can"></i> Delete Event
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Search Grid: Left = Reference Photo, Right = Matches -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT: REFERENCE SELFIE CARD -->
+      <div class="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+            <i class="fa-regular fa-id-badge text-blue-600"></i> Upload Reference Selfie
+          </h3>
+          <p class="text-xs text-slate-500 mt-1">Add 1 to 4 clear photos of the person to find them in this event.</p>
+        </div>
+
+        <!-- Input Mode Tabs (Upload vs Camera) -->
+        <div class="flex rounded-xl bg-slate-100 p-1 text-xs font-semibold text-slate-600">
+          <button id="btnTabUpload" onclick="switchInputMode('upload')" class="flex-1 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition">
+            <i class="fa-solid fa-upload text-[11px] mr-1"></i> Upload
+          </button>
+          <button id="btnTabCamera" onclick="switchInputMode('camera')" class="flex-1 py-1.5 rounded-lg hover:text-slate-900 transition">
+            <i class="fa-solid fa-camera text-[11px] mr-1"></i> Camera
+          </button>
+        </div>
+
+        <!-- Dropzone -->
+        <div id="panelUpload" class="border-2 border-dashed border-slate-200 hover:border-blue-500 rounded-xl p-5 text-center cursor-pointer transition bg-slate-50/60 hover:bg-blue-50/30 group" onclick="document.getElementById('refFileInput').click()">
+          <input type="file" id="refFileInput" multiple accept="image/*" class="hidden" onchange="handleRefFiles(Array.from(this.files))">
+          <div class="w-10 h-10 rounded-full bg-white border border-slate-200 group-hover:border-blue-400 flex items-center justify-center mx-auto mb-2 text-slate-500 group-hover:text-blue-600 shadow-sm transition">
+            <i class="fa-solid fa-cloud-arrow-up text-sm"></i>
           </div>
-          <div class="flex-1 space-y-1">
-            <div class="flex items-center justify-between">
-              <span id="gdriveStatusTitle" class="font-semibold text-slate-300">Checking Drive connection...</span>
-              <span id="gdriveAuthBadge" class="hidden text-[10px] px-2 py-0.5 rounded-full font-medium bg-blue-950/80 border border-blue-800/60 text-cyan-300"></span>
+          <p class="text-xs font-semibold text-slate-700 group-hover:text-slate-900">Click or drop reference photo</p>
+          <p class="text-[11px] text-slate-600 mt-0.5">JPG, PNG, WebP · Max 4 photos</p>
+        </div>
+
+        <!-- Camera Panel -->
+        <div id="panelCamera" class="hidden space-y-2">
+          <div class="relative bg-black rounded-xl overflow-hidden aspect-[4/3] border border-slate-200">
+            <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+            <div id="cameraPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 text-xs gap-1">
+              <i class="fa-solid fa-video-slash text-xl text-slate-500"></i>
+              <span>Camera not active</span>
             </div>
-            <p id="gdriveStatusDesc" class="text-slate-400 leading-relaxed">Verifying credentials file...</p>
+            <div id="cameraGuide" class="hidden absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+              <div class="w-32 h-44 rounded-full border-2 border-dashed border-blue-400"></div>
+            </div>
           </div>
-        </div>
-
-        <!-- Form Fields (hidden while syncing) -->
-        <div id="gdriveModalFormFields" class="space-y-4">
-
-        <!-- Event Name (Optional / Auto-detected) -->
-        <div class="space-y-1.5">
-          <label for="gdriveEventNameInput" class="block font-semibold text-slate-200">
-            Event Name <span class="text-[10px] text-slate-400 font-normal">(Optional - auto-detected from Drive folder)</span>
-          </label>
-          <input type="text" id="gdriveEventNameInput" placeholder="e.g. Rahul Wedding 2026, Birthday Party, etc."
-            class="w-full px-3.5 py-2.5 rounded-xl bg-[#050a17] border border-blue-900/60 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 text-xs">
-        </div>
-
-        <!-- Folder ID / URL input -->
-        <div class="space-y-1.5">
-          <label for="gdriveFolderInput" class="block font-semibold text-slate-200">
-            Google Drive Folder Link or Folder ID
-          </label>
-          <input type="text" id="gdriveFolderInput" placeholder="https://drive.google.com/drive/folders/1abc... or 1abc..."
-            class="w-full px-3.5 py-2.5 rounded-xl bg-[#050a17] border border-blue-900/60 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 text-xs font-mono">
-        </div>
-
-        <!-- Service Account Email Quick Copy Box -->
-        <div class="p-3 rounded-xl bg-[#061126]/90 border border-cyan-500/30 shadow-[0_0_15px_rgba(0,180,255,0.08)] space-y-1.5">
-          <div class="flex items-center justify-between text-[11px]">
-            <span class="font-bold text-cyan-300 flex items-center gap-1.5">
-              <i class="fa-solid fa-share-nodes text-cyan-400"></i> Share with Service Account (Editor):
-            </span>
-            <button id="btnCopyServiceEmail" onclick="copyServiceAccountEmail()" class="px-2 py-0.5 rounded bg-blue-600/30 hover:bg-blue-600/50 border border-cyan-500/40 text-cyan-300 font-mono text-[10px] font-semibold flex items-center gap-1 transition active:scale-95">
-              <i class="fa-regular fa-copy"></i>
-              <span id="copyBtnText">Copy Email</span>
+          <div class="flex gap-2 text-xs font-semibold">
+            <button id="btnStartCamera" onclick="startCamera()" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl transition">
+              Start Cam
+            </button>
+            <button id="btnCapture" onclick="captureSelfie()" disabled class="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition disabled:opacity-50">
+              Capture
             </button>
           </div>
-          <div class="flex items-center justify-between bg-[#02050c] border border-blue-950 rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-slate-200 select-all overflow-x-auto">
-            <span id="serviceAccountEmailText" class="truncate">findme-drive-bot@findme-app-508806.iam.gserviceaccount.com</span>
-          </div>
-          <p class="text-[10px] text-slate-400 leading-tight">
-            Google Drive folder me jakar <strong class="text-slate-200">Share</strong> par click karein aur is email ko <strong class="text-cyan-400">Editor</strong> access ke sath add karein.
-          </p>
         </div>
 
-        <!-- Autonomous Pipeline Highlights -->
-        <div class="space-y-2 bg-[#050a17]/90 border border-blue-950 p-3.5 rounded-xl text-slate-300">
-          <div class="text-[11px] font-bold text-cyan-400 flex items-center gap-1.5">
-            <i class="fa-solid fa-wand-magic-sparkles"></i> 1-Click Turbo Event Pipeline:
+        <!-- Staged Thumbs Grid -->
+        <div id="refThumbContainer" class="space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500">
+            <span>Portraits Added (<span id="refCount">0</span>/4)</span>
+            <button id="btnClearRef" onclick="clearRefPhotos()" class="hidden text-rose-600 hover:underline">Clear</button>
           </div>
-          <ul class="text-[11px] text-slate-400 space-y-1 list-disc list-inside">
-            <li><strong class="text-slate-200">Auto-Trash Duplicates:</strong> Identical file content (same MD5 hash) automatically trash ho jayegi Drive se.</li>
-            <li><strong class="text-slate-200">Auto-Rename:</strong> Files cleanly <code class="text-cyan-300 font-mono">photo_0001.jpg</code>... format mein rename hongi.</li>
-            <li><strong class="text-slate-200">Multi-Thread Stream:</strong> Background pre-fetching + downscaled fast InsightFace extraction.</li>
-            <li><strong class="text-slate-200">Event Isolated:</strong> Har event ka data alag save hoga!</li>
-          </ul>
+          <div id="refThumbGrid" class="grid grid-cols-4 gap-2"></div>
         </div>
 
-        <!-- Live Sync Progress Panel (terminal-style) -->
-        <div id="modalSyncPanel" class="hidden space-y-3">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="relative flex h-2.5 w-2.5">
-                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
-                <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-400"></span>
-              </span>
-              <span id="modalSyncTitle" class="text-xs font-bold text-white tracking-wide">Starting pipeline...</span>
-            </div>
-            <div class="flex items-center gap-2">
-              <span id="modalSyncPhaseBadge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-900/80 border border-cyan-500/40 text-cyan-300">INIT</span>
-              <span id="modalSyncPct" class="text-sm font-black font-mono text-cyan-400">0%</span>
-            </div>
-          </div>
-          <div class="w-full bg-[#020710] rounded-full h-3 border border-blue-950 overflow-hidden">
-            <div id="modalSyncBar" class="h-full w-0 rounded-full bg-gradient-to-r from-blue-600 via-sky-400 to-cyan-400 transition-all duration-300"></div>
-          </div>
-          <div class="flex items-center justify-between text-[11px]">
-            <span id="modalSyncMsg" class="text-slate-300 font-medium truncate max-w-[75%]">Initializing...</span>
-            <span id="modalSyncCounts" class="font-mono font-bold text-cyan-300 shrink-0">0 / 0</span>
-          </div>
-          <div id="modalSyncLog" class="bg-[#010509] border border-blue-950 rounded-xl p-3 h-40 overflow-y-auto font-mono text-[10px] leading-relaxed">
-            <div class="text-cyan-500/70">&gt; Sync pipeline initializing...</div>
-          </div>
-        </div>
-
-        <!-- Simple progress fallback -->
-        <!-- Progress or Logs -->
-        <div id="gdriveProgressBox" class="hidden p-3 rounded-xl bg-blue-950/40 border border-blue-800/40 text-cyan-300 text-xs flex items-center gap-2">
-          <i class="fa-solid fa-arrows-rotate animate-spin text-cyan-400 shrink-0"></i>
-          <span id="gdriveProgressMsg">Syncing event photos from Drive...</span>
-        </div>
-        </div><!-- /gdriveModalFormFields -->
-
-      </div>
-
-      <!-- Modal Footer -->
-      <div class="px-6 py-3.5 border-t border-blue-950/80 bg-[#040813] flex items-center justify-between">
-        <button onclick="checkGDriveStatus()" class="text-slate-400 hover:text-cyan-300 text-xs flex items-center gap-1.5 transition">
-          <i class="fa-solid fa-arrows-rotate text-[10px]"></i> Re-check Status
+        <!-- SEARCH TRIGGER -->
+        <button id="btnRunSearch" onclick="executeSearch()" disabled class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold tracking-wide flex items-center justify-center gap-2 shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <span>Search in This Event</span>
         </button>
-        <div class="flex gap-2">
-          <button onclick="closeGDriveModal()" class="px-3.5 py-1.5 rounded-xl border border-blue-900/60 text-slate-300 hover:bg-blue-950/60 text-xs font-semibold transition">
-            Close
-          </button>
-          <button id="btnStartGDriveSync" onclick="startGDriveSync()" class="px-4 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 via-sky-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-cyan-500/20 active:scale-95 transition disabled:opacity-50 disabled:cursor-not-allowed">
-            <i class="fa-solid fa-cloud-arrow-down"></i> Start Turbo Sync
-          </button>
+      </div>
+
+      <!-- RIGHT: GALLERY & MATCH RESULTS -->
+      <div class="lg:col-span-8 space-y-4">
+
+        <!-- Toolbar -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900" id="galleryTitle">Matched Photos</h3>
+            <p class="text-xs text-slate-500 mt-0.5" id="gallerySubtitle">Provide a reference selfie on the left to see matching photos.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <!-- Confidence Pills -->
+            <div class="flex items-center bg-slate-100 p-1 rounded-xl">
+              <button onclick="setTierFilter('all')" id="pillTierAll" class="px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-sm">All</button>
+              <button onclick="setTierFilter('strong')" id="pillTierStrong" class="px-2.5 py-1 text-slate-600 hover:text-slate-900">Strong (<span id="countStrong">0</span>)</button>
+              <button onclick="setTierFilter('likely')" id="pillTierLikely" class="px-2.5 py-1 text-slate-600 hover:text-slate-900">Likely (<span id="countLikely">0</span>)</button>
+              <button onclick="setTierFilter('possible')" id="pillTierPossible" class="px-2.5 py-1 text-slate-600 hover:text-slate-900">Possible (<span id="countPossible">0</span>)</button>
+            </div>
+
+            <!-- Selection Dropdown (Select Mode) -->
+            <div class="relative">
+              <select id="selectModeDropdown" onchange="handleSelectionOption(this.value)" class="bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold px-3 py-1.5 rounded-xl focus:outline-none cursor-pointer">
+                <option value="none">Selection: None</option>
+                <option value="all">Select All Photos</option>
+                <option value="strong">Select Strong Matches</option>
+                <option value="custom" id="optCustomSelection" disabled>Personal Selection (0)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Search Loader -->
+        <div id="searchLoader" class="hidden py-20 text-center space-y-3 bg-white border border-slate-200 rounded-2xl">
+          <i class="fa-solid fa-spinner animate-spin text-3xl text-blue-600"></i>
+          <div>
+            <h4 class="text-sm font-bold text-slate-900">Scanning Event Photos…</h4>
+            <p class="text-xs text-slate-500 mt-0.5">Matching face embeddings across all camera folders</p>
+          </div>
+        </div>
+
+        <!-- Gallery Grid -->
+        <div id="galleryGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          <div class="col-span-full py-16 text-center text-slate-400 bg-white border border-slate-200 rounded-2xl">
+            <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-2 text-lg">
+              <i class="fa-solid fa-camera"></i>
+            </div>
+            <p class="text-xs font-semibold text-slate-700">No photos to display yet</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Upload a selfie on the left to start finding your photos.</p>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </main>
+
+
+  <!-- ── FLOATING EXPORT TRAY (When photos are selected) ────────── -->
+  <aside id="exportTray" class="hidden fixed bottom-6 inset-x-0 max-w-xl mx-auto px-4 z-50">
+    <div class="bg-slate-900/90 backdrop-blur-md text-white border border-slate-800 p-4 rounded-2xl shadow-xl flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-xl bg-blue-600 font-mono text-xs font-bold flex items-center justify-center" id="traySelectedCount">
+          0
+        </div>
+        <div>
+          <div class="text-xs font-bold" id="traySelectedLabel">0 Photos Selected</div>
+          <p class="text-[10px] text-slate-400">100% Original DSLR Quality</p>
         </div>
       </div>
 
+      <div class="flex items-center gap-2">
+        <button onclick="openExportModal()" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold rounded-xl transition">
+          Export to Folder
+        </button>
+        <button onclick="downloadSelectedZip()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-xs font-bold rounded-xl transition flex items-center gap-1.5 shadow">
+          <i class="fa-solid fa-cloud-arrow-down"></i> Download ZIP
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── LIGHTBOX (Preview modal) ────────────────────────────────── -->
+  <div id="lightboxModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl flex flex-col">
+      <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between text-xs">
+        <span class="font-bold text-slate-900" id="lightboxFilename">DSC_0022.JPG</span>
+        <div class="flex items-center gap-3">
+          <span id="lightboxTierChip" class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">STRONG 98%</span>
+          <button onclick="closeLightbox()" class="text-slate-400 hover:text-slate-700 text-sm">✕</button>
+        </div>
+      </div>
+      <div class="bg-slate-950 flex items-center justify-center aspect-[16/10] overflow-hidden">
+        <img id="lightboxImage" src="" class="max-h-full max-w-full object-contain">
+      </div>
+      <div class="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
+        <div>
+          <span class="text-slate-500">Camera:</span> <strong class="text-slate-800" id="lightboxCamera">Nikon D5200</strong>
+        </div>
+        <a id="lightboxDownloadBtn" href="" target="_blank" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-xs flex items-center gap-1.5">
+          <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i> View Full Size
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── MODAL: LOCAL FOLDER INGESTION ───────────────────────────── -->
+  <div id="localModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <i class="fa-regular fa-folder-open text-blue-600"></i> Add Local Photos Folder
+        </h3>
+        <button onclick="closeLocalModal()" class="text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+
+      <div class="p-5 space-y-3.5 text-xs">
+        <div class="space-y-1">
+          <label class="font-semibold text-slate-700">Event / Collection Name</label>
+          <input type="text" id="localEventNameInput" placeholder="e.g. Freshers 2026, Convocation" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-100">
+        </div>
+
+        <div class="space-y-1">
+          <label class="font-semibold text-slate-700">Folder Path on Computer</label>
+          <div class="flex gap-2">
+            <input type="text" id="localFolderPathInput" placeholder="C:\...\Pictures\EventFolder" class="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-mono text-[11px] focus:outline-none focus:border-blue-500">
+            <button onclick="browseLocalFolder()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 rounded-xl font-semibold">Browse</button>
+          </div>
+        </div>
+
+        <div id="localSyncProgress" class="hidden p-3 bg-blue-50 border border-blue-200 rounded-xl space-y-1.5 text-blue-900">
+          <div class="flex justify-between font-semibold text-[11px]">
+            <span>Indexing photos & faces…</span>
+            <span id="localSyncPct">0%</span>
+          </div>
+          <div class="w-full bg-blue-200 h-1.5 rounded-full overflow-hidden">
+            <div id="localSyncBar" class="bg-blue-600 h-full w-0 transition-all duration-300"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 text-xs font-semibold">
+        <button onclick="closeLocalModal()" class="px-3.5 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-100 rounded-xl">Cancel</button>
+        <button id="btnStartLocalSync" onclick="startLocalSync()" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl">Start Indexing</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── MODAL: GOOGLE DRIVE INGESTION ───────────────────────────── -->
+  <div id="gdriveModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <i class="fa-brands fa-google-drive text-blue-600"></i> Add Google Drive Folder
+        </h3>
+        <button onclick="closeGDriveModal()" class="text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+
+      <div class="p-5 space-y-3.5 text-xs">
+        <div id="gdriveStatusBox" class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-[11px]">
+          <span id="gdriveStatusDesc" class="text-slate-500">Checking credentials.json...</span>
+          <span id="gdriveAuthBadge" class="hidden px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded font-semibold text-[10px]">CONNECTED</span>
+        </div>
+
+        <div class="space-y-1">
+          <label class="font-semibold text-slate-700">Drive Folder Link or ID</label>
+          <input type="text" id="gdriveFolderInput" placeholder="https://drive.google.com/drive/folders/1abc..." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-mono text-[11px] focus:outline-none focus:border-blue-500">
+        </div>
+
+        <div class="space-y-1">
+          <label class="font-semibold text-slate-700">Event Name (Optional)</label>
+          <input type="text" id="gdriveEventNameInput" placeholder="Auto-detected from Drive folder" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-blue-500">
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 text-xs font-semibold">
+        <button onclick="closeGDriveModal()" class="px-3.5 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-100 rounded-xl">Cancel</button>
+        <button id="btnStartGDriveSync" onclick="startGDriveSync()" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl">Start Drive Sync</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── MODAL: EXPORT TO FOLDER ─────────────────────────────────── -->
+  <div id="exportModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <i class="fa-solid fa-copy text-blue-600"></i> Export Photos to Folder
+        </h3>
+        <button onclick="closeExportModal()" class="text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+
+      <div class="p-5 space-y-3.5 text-xs">
+        <div class="space-y-1">
+          <label class="font-semibold text-slate-700">Destination Folder on Computer</label>
+          <div class="flex gap-2">
+            <input type="text" id="exportTargetFolderInput" placeholder="C:\...\Desktop\MyPhotos" class="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-mono text-[11px] focus:outline-none focus:border-blue-500">
+            <button onclick="browseExportFolder()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 rounded-xl font-semibold">Browse</button>
+          </div>
+        </div>
+
+        <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 space-y-1">
+          <div>Selected photos: <strong class="text-slate-900 font-bold" id="exportStagedCount">0</strong></div>
+          <p class="text-[11px]">All photos will be copied in original DSLR quality directly to this folder.</p>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 text-xs font-semibold">
+        <button onclick="closeExportModal()" class="px-3.5 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-100 rounded-xl">Cancel</button>
+        <button onclick="executeExportToFolder()" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl">Export Photos</button>
+      </div>
     </div>
   </div>
 
 
+  <!-- ── FRONTEND JAVASCRIPT LOGIC ──────────────────────────────── -->
   <script>
-    // ── State ──────────────────────────────────────────────────────────────
-    let selectedFiles = [];   // Shared between upload & camera
-    let cameraStream  = null; // Active MediaStream
+    // State
+    let allEvents = [];
+    let currentEvent = null;
+    let activeSourceFilter = 'all'; // 'all', 'local', 'gdrive'
+    let stagedRefFiles = [];
+    let cameraStream = null;
+    let currentSearchResults = [];
+    let selectedPhotoIds = new Set();
+    let currentTierFilter = 'all';
 
-    // ── DOM refs ───────────────────────────────────────────────────────────
-    const dropzone         = document.getElementById('dropzone');
-    const fileInput        = document.getElementById('fileInput');
-    const previewContainer = document.getElementById('previewContainer');
-    const thumbGrid        = document.getElementById('thumbGrid');
-    const btnSearch        = document.getElementById('btnSearch');
-    const btnIndex         = document.getElementById('btnIndex');
-    const resultsGrid      = document.getElementById('resultsGrid');
-    const loader           = document.getElementById('loader');
-    const loaderText       = document.getElementById('loaderText');
-    const resultStatus     = document.getElementById('resultStatus');
-    const tierSummary      = document.getElementById('tierSummary');
-    const cameraVideo      = document.getElementById('cameraVideo');
-    const cameraPlaceholder= document.getElementById('cameraPlaceholder');
-    const cameraGuide      = document.getElementById('cameraGuide');
-    const cameraError      = document.getElementById('cameraError');
-    const cameraErrorMsg   = document.getElementById('cameraErrorMsg');
-    const captureBadge     = document.getElementById('captureBadge');
-    const btnCapture       = document.getElementById('btnCapture');
-    const btnStopCamera    = document.getElementById('btnStopCamera');
-    const btnStartCamera   = document.getElementById('btnStartCamera');
-
-    const TIER_STYLES = {
-      strong:   { bg: 'bg-emerald-600/90', dot: 'bg-emerald-300', text: 'text-white' },
-      likely:   { bg: 'bg-amber-500/90',   dot: 'bg-amber-200',   text: 'text-white' },
-      possible: { bg: 'bg-orange-500/80',  dot: 'bg-orange-200',  text: 'text-white' },
+    // Tier badge styles (Soft & light)
+    const TIER_TOKENS = {
+      strong:   { bg: 'bg-emerald-50 border-emerald-200 text-emerald-700', label: 'STRONG' },
+      likely:   { bg: 'bg-amber-50 border-amber-200 text-amber-700',       label: 'LIKELY' },
+      possible: { bg: 'bg-slate-100 border-slate-200 text-slate-700',     label: 'POSSIBLE' }
     };
 
-    // ── Tab switching ──────────────────────────────────────────────────────
-    function switchTab(tab) {
-      const isUpload = tab === 'upload';
-      document.getElementById('tabUpload').className  = 'flex-1 py-2 flex items-center justify-center gap-1.5 transition rounded-l-xl ' + (isUpload  ? 'tab-active' : 'tab-inactive');
-      document.getElementById('tabCamera').className  = 'flex-1 py-2 flex items-center justify-center gap-1.5 transition rounded-r-xl ' + (!isUpload ? 'tab-active' : 'tab-inactive');
-      document.getElementById('panelUpload').classList.toggle('hidden', !isUpload);
-      document.getElementById('panelCamera').classList.toggle('hidden',  isUpload);
-      if (isUpload) stopCamera(); // Auto-stop camera when switching away
-    }
-
-    // ── Upload panel ───────────────────────────────────────────────────────
-    dropzone.addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', (e) => handleFiles(Array.from(e.target.files)));
-    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('border-indigo-500'); });
-    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('border-indigo-500'));
-    dropzone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dropzone.classList.remove('border-indigo-500');
-      handleFiles(Array.from(e.dataTransfer.files));
+    window.addEventListener('DOMContentLoaded', async () => {
+      await loadEvents();
     });
 
-    function handleFiles(files) {
-      const valid = files.filter(f => f.type.startsWith('image/'));
-      const remaining = 4 - selectedFiles.length;
-      if (remaining <= 0) { alert('Maximum 4 photos already selected. Remove some first.'); return; }
-      const toAdd = valid.slice(0, remaining);
-      if (toAdd.length === 0) return;
-      selectedFiles.push(...toAdd);
-      renderPreviews();
-    }
+    // ── PAGE NAVIGATION ───────────────────────────────────────────
+    function navigateTo(page, eventId = null) {
+      const pageEvents = document.getElementById('pageEvents');
+      const pageSearch = document.getElementById('pageSearch');
+      const navIndicator = document.getElementById('navEventIndicator');
 
-    // ── Camera panel ───────────────────────────────────────────────────────
-    let faceDetector      = null;   // FaceDetector API instance
-    let detectionInterval = null;   // setInterval handle for detection loop
-    let holdFrames        = 0;      // consecutive frames face was in oval
-    let captureInProgress = false;  // prevent double-capture during countdown
-    const HOLD_NEEDED     = 4;      // frames before auto-capture triggers (~1.2s @ 300ms)
-    const CAPTURE_COOLDOWN= 2800;   // ms between auto-captures
+      if (page === 'search' && eventId) {
+        currentEvent = allEvents.find(e => e.id === eventId);
+        if (!currentEvent) return;
 
-    // Oval state helpers
-    const OVAL_STATES = {
-      idle:      { color: 'rgba(99,102,241,0.55)',  label: 'Align face in oval',       labelColor: '#94a3b8' },
-      detected:  { color: 'rgba(251,191,36,0.9)',   label: 'Hold still...',             labelColor: '#fbbf24' },
-      capturing: { color: 'rgba(52,211,153,1)',      label: 'Capturing! ✓',             labelColor: '#34d399' },
-    };
+        pageEvents.classList.add('hidden');
+        pageSearch.classList.remove('hidden');
+        navIndicator.classList.remove('hidden');
+        navIndicator.classList.add('flex');
 
-    function setOvalState(state) {
-      const s = OVAL_STATES[state] || OVAL_STATES.idle;
-      const oval  = document.getElementById('faceOval');
-      const label = document.getElementById('faceStatusLabel');
-      if (oval)  oval.style.borderColor = s.color;
-      if (label) { label.textContent = s.label; label.style.color = s.labelColor; }
-    }
+        document.getElementById('navActiveEventTitle').textContent = currentEvent.name;
+        document.getElementById('searchEventTitle').textContent = currentEvent.name;
+        document.getElementById('searchEventBadge').textContent = currentEvent.source_type === 'gdrive' ? 'Google Drive' : 'Local Folder';
+        document.getElementById('searchEventBadge').className = currentEvent.source_type === 'gdrive' 
+          ? 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200' 
+          : 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
 
-    async function startCamera() {
-      cameraError.classList.add('hidden');
-      try {
-        const constraints = {
-          video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
-          audio: false
-        };
-        cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
-        cameraVideo.srcObject = cameraStream;
-        cameraPlaceholder.classList.add('hidden');
-        cameraGuide.classList.remove('hidden');
-        captureBadge.classList.remove('hidden');
-        document.getElementById('autoModeBadge').classList.remove('hidden');
-        updateCaptureBadge();
-        btnCapture.disabled     = false;
-        btnStopCamera.disabled  = false;
-        btnStartCamera.disabled = true;
-        setOvalState('idle');
+        document.getElementById('searchEventMeta').textContent = 
+          `${(currentEvent.photo_count || 0).toLocaleString()} photos indexed · ${(currentEvent.total_faces || 0).toLocaleString()} faces`;
 
-        // Try to init FaceDetector API
-        const hasAutoDetect = await initFaceDetector();
-        const autoStatusLine = document.getElementById('autoStatusLine');
-        const autoStatusText = document.getElementById('autoStatusText');
-        if (hasAutoDetect) {
-          autoStatusLine.classList.remove('hidden');
-          autoStatusText.innerHTML = '<i class="fa-solid fa-circle-dot animate-pulse mr-1"></i>Auto-capture active — look into the oval';
-          startDetectionLoop();
-        } else {
-          // FaceDetector not supported — fallback: skin-tone detection
-          autoStatusLine.classList.remove('hidden');
-          autoStatusText.innerHTML = '<i class="fa-solid fa-circle-dot animate-pulse mr-1"></i>Auto-capture active — align your face in the oval';
-          startSkinDetectionLoop();
-        }
-      } catch (err) {
-        let msg = 'Camera access denied or unavailable.';
-        if (err.name === 'NotFoundError')        msg = 'No camera found on this device.';
-        if (err.name === 'NotAllowedError')      msg = 'Camera permission denied. Please allow access in browser settings.';
-        if (err.name === 'NotReadableError')     msg = 'Camera is in use by another application.';
-        if (err.name === 'OverconstrainedError') msg = 'Camera does not support the required resolution.';
-        cameraErrorMsg.textContent = msg;
-        cameraError.classList.remove('hidden');
-      }
-    }
-
-    async function initFaceDetector() {
-      if (!('FaceDetector' in window)) return false;
-      try {
-        faceDetector = new FaceDetector({ fastMode: true, maxDetectedFaces: 1 });
-        // Test it works
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 100;
-        await faceDetector.detect(canvas);
-        return true;
-      } catch(e) { faceDetector = null; return false; }
-    }
-
-    // ── FaceDetector API loop ──────────────────────────────────────────────
-    function startDetectionLoop() {
-      stopDetectionLoops();
-      detectionInterval = setInterval(async () => {
-        if (!cameraStream || cameraVideo.readyState < 2 || captureInProgress) return;
-        try {
-          const faces = await faceDetector.detect(cameraVideo);
-          const vw = cameraVideo.videoWidth  || 640;
-          const vh = cameraVideo.videoHeight || 480;
-          // Oval bounds (mirrors the CSS oval: w-36 h-44 centered)
-          const ow = vw * 0.38, oh = vh * 0.50;
-          const cx = vw / 2,    cy = vh / 2;
-
-          const inOval = faces.some(f => {
-            const dx = (f.boundingBox.x + f.boundingBox.width  / 2 - cx) / (ow / 2);
-            const dy = (f.boundingBox.y + f.boundingBox.height / 2 - cy) / (oh / 2);
-            return (dx * dx + dy * dy) <= 1.3;
-          });
-          handleDetectionResult(inOval);
-        } catch(e) {}
-      }, 300);
-    }
-
-    // ── Skin-tone fallback loop (canvas pixel analysis) ────────────────────
-    function startSkinDetectionLoop() {
-      stopDetectionLoops();
-      const canvas = document.createElement('canvas');
-      const ctx2   = canvas.getContext('2d', { willReadFrequently: true });
-
-      detectionInterval = setInterval(() => {
-        if (!cameraStream || cameraVideo.readyState < 2 || captureInProgress) return;
-        const vw = cameraVideo.videoWidth  || 640;
-        const vh = cameraVideo.videoHeight || 480;
-        canvas.width = vw; canvas.height = vh;
-
-        // Sample a small region in the oval center (mirrored, so we sample center)
-        const rx = Math.round(vw * 0.31), ry = Math.round(vh * 0.25);
-        const rw = Math.round(vw * 0.38), rh = Math.round(vh * 0.50);
-
-        ctx2.drawImage(cameraVideo, 0, 0, vw, vh);
-        const imgData = ctx2.getImageData(rx, ry, rw, rh);
-        const pixels  = imgData.data;
-
-        let skinCount = 0;
-        const total   = pixels.length / 4;
-        for (let i = 0; i < pixels.length; i += 4) {
-          const r = pixels[i], g = pixels[i+1], b = pixels[i+2];
-          // Simple skin-tone heuristic (works for various skin tones)
-          const isSkin = r > 60 && g > 40 && b > 20 &&
-                         r > g && r > b &&
-                         (r - Math.min(g, b)) > 15 &&
-                         Math.abs(r - g) > 10;
-          if (isSkin) skinCount++;
-        }
-        const skinRatio = skinCount / total;
-        handleDetectionResult(skinRatio > 0.18); // >18% skin pixels = face present
-      }, 300);
-    }
-
-    // ── Shared detection result handler ───────────────────────────────────
-    function handleDetectionResult(faceInOval) {
-      if (faceInOval) {
-        holdFrames++;
-        if (holdFrames >= HOLD_NEEDED && !captureInProgress) {
-          holdFrames = 0;
-          triggerAutoCapture();
-        } else if (holdFrames > 0) {
-          setOvalState('detected');
-        }
+        // Reset state for new search
+        clearRefPhotos();
+        currentSearchResults = [];
+        selectedPhotoIds.clear();
+        renderGallery([]);
+        document.getElementById('galleryTitle').textContent = `Search inside ${currentEvent.name}`;
+        document.getElementById('gallerySubtitle').textContent = `Add a reference selfie to find matching photos in this collection.`;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
-        holdFrames = 0;
-        if (!captureInProgress) setOvalState('idle');
+        // Return to events hub
+        pageSearch.classList.add('hidden');
+        pageEvents.classList.remove('hidden');
+        navIndicator.classList.add('hidden');
+        navIndicator.classList.remove('flex');
+        currentEvent = null;
+        stopCamera();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     }
 
-    // ── Auto-capture with visual feedback ─────────────────────────────────
-    async function triggerAutoCapture() {
-      const MAX_CAPTURES = 3; // 3 clear captures are ideal and faster
-      if (captureInProgress || selectedFiles.length >= MAX_CAPTURES) return;
-      captureInProgress = true;
-      setOvalState('capturing');
-
-      // Brief "flash" feedback then capture
-      await new Promise(r => setTimeout(r, 150));
-      await captureFrameAsync(true); // wait until image blob is fully saved into selectedFiles
-
-      if (selectedFiles.length < MAX_CAPTURES && cameraStream) {
-        // Cooldown before next angle capture
-        await new Promise(r => setTimeout(r, CAPTURE_COOLDOWN));
-        captureInProgress = false;
-        if (selectedFiles.length < MAX_CAPTURES && cameraStream) {
-          setOvalState('idle');
-          holdFrames = 0;
-        }
-      } else if (selectedFiles.length >= MAX_CAPTURES) {
-        stopDetectionLoops();
-        const statusEl = document.getElementById('autoStatusText');
-        if (statusEl) {
-          statusEl.innerHTML =
-            '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Captures complete! Auto-searching...';
-        }
-        setOvalState('capturing');
-        setTimeout(() => {
-          stopCamera();
-          btnSearch.click(); // Automatically trigger search!
-        }, 600);
+    // ── LOAD & RENDER EVENTS ──────────────────────────────────────
+    async function loadEvents() {
+      try {
+        const res = await fetch('/api/events');
+        allEvents = await res.json();
+        updateSourceCounts();
+        filterEventsList();
+      } catch (err) {
+        console.error("Failed to load events:", err);
       }
     }
 
-    function stopDetectionLoops() {
-      if (detectionInterval) { clearInterval(detectionInterval); detectionInterval = null; }
-      holdFrames = 0;
+    function updateSourceCounts() {
+      const localCount = allEvents.filter(e => e.source_type === 'local').length;
+      const gdriveCount = allEvents.filter(e => e.source_type === 'gdrive').length;
+
+      document.getElementById('countAllEvents').textContent = allEvents.length;
+      document.getElementById('countLocalEvents').textContent = localCount;
+      document.getElementById('countGDriveEvents').textContent = gdriveCount;
+    }
+
+    function setSourceFilter(filter) {
+      activeSourceFilter = filter;
+      ['All', 'Local', 'GDrive'].forEach(f => {
+        const btn = document.getElementById(`tabFilter${f}`);
+        const isActive = f.toLowerCase() === filter.toLowerCase();
+        btn.className = isActive 
+          ? 'px-3.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition' 
+          : 'px-3.5 py-1.5 rounded-lg hover:text-slate-900 transition flex items-center gap-1.5';
+      });
+      filterEventsList();
+    }
+
+    function filterEventsList() {
+      const query = (document.getElementById('eventSearchInput').value || '').toLowerCase().trim();
+      const filtered = allEvents.filter(evt => {
+        if (activeSourceFilter !== 'all' && evt.source_type !== activeSourceFilter) return false;
+        if (query && !evt.name.toLowerCase().includes(query)) return false;
+        return true;
+      });
+      renderEventsGrid(filtered);
+    }
+
+    function renderEventsGrid(events) {
+      const grid = document.getElementById('eventsGrid');
+      grid.innerHTML = '';
+
+      if (!events || events.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full py-16 text-center text-slate-400 bg-white border border-slate-200 rounded-2xl">
+            <i class="fa-regular fa-folder-open text-3xl mb-2 text-slate-300 block"></i>
+            <h3 class="text-sm font-bold text-slate-700">No events found</h3>
+            <p class="text-xs text-slate-400 mt-1">Try changing filters or add a new folder / Google Drive collection.</p>
+          </div>
+        `;
+        return;
+      }
+
+      events.forEach(evt => {
+        const isDrive = evt.source_type === 'gdrive';
+        const card = document.createElement('div');
+        card.className = 'group bg-white border border-slate-200 hover:border-blue-400 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between';
+        card.onclick = () => navigateTo('search', evt.id);
+
+        card.innerHTML = `
+          <div>
+            <div class="flex items-start justify-between gap-3 mb-3">
+              <div class="w-10 h-10 rounded-xl ${isDrive ? 'bg-blue-50 text-blue-600' : 'bg-emerald-50 text-emerald-600'} flex items-center justify-center text-base border border-slate-100 group-hover:scale-105 transition">
+                <i class="${isDrive ? 'fa-brands fa-google-drive' : 'fa-regular fa-folder'}"></i>
+              </div>
+              <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${isDrive ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">
+                ${isDrive ? 'Google Drive' : 'Local Disk'}
+              </span>
+            </div>
+
+            <h3 class="text-base font-bold text-slate-900 group-hover:text-blue-600 transition truncate">${evt.name}</h3>
+            <p class="text-xs text-slate-400 mt-0.5 font-mono truncate" title="${evt.folder_id || ''}">${evt.folder_id || 'Internal Archive'}</p>
+          </div>
+
+          <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+            <div class="flex items-center gap-3">
+              <span class="flex items-center gap-1 font-semibold text-slate-800">
+                <i class="fa-regular fa-image text-slate-400"></i> ${(evt.photo_count || 0).toLocaleString()}
+              </span>
+              <span class="flex items-center gap-1 text-slate-500 font-medium">
+                <i class="fa-solid fa-users text-slate-400 text-[10px]"></i> ${(evt.total_faces || 0).toLocaleString()} faces
+              </span>
+            </div>
+            <span class="text-blue-600 font-semibold flex items-center gap-1 group-hover:translate-x-0.5 transition">
+              Open <i class="fa-solid fa-arrow-right text-[10px]"></i>
+            </span>
+          </div>
+        `;
+
+        grid.appendChild(card);
+      });
+    }
+
+    // ── REFERENCE INPUT ENGINE ─────────────────────────────────────
+    function switchInputMode(mode) {
+      const isUpload = mode === 'upload';
+      document.getElementById('panelUpload').classList.toggle('hidden', !isUpload);
+      document.getElementById('panelCamera').classList.toggle('hidden', isUpload);
+
+      document.getElementById('btnTabUpload').className = isUpload
+        ? 'flex-1 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition'
+        : 'flex-1 py-1.5 rounded-lg hover:text-slate-900 transition';
+
+      document.getElementById('btnTabCamera').className = !isUpload
+        ? 'flex-1 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition'
+        : 'flex-1 py-1.5 rounded-lg hover:text-slate-900 transition';
+
+      if (isUpload) stopCamera();
+    }
+
+    function handleRefFiles(files) {
+      const valid = files.filter(f => f.type.startsWith('image/'));
+      const remaining = 4 - stagedRefFiles.length;
+      if (remaining <= 0) return;
+      stagedRefFiles.push(...valid.slice(0, remaining));
+      renderRefThumbs();
+    }
+
+    function renderRefThumbs() {
+      const grid = document.getElementById('refThumbGrid');
+      const countLabel = document.getElementById('refCount');
+      const clearBtn = document.getElementById('btnClearRef');
+      const searchBtn = document.getElementById('btnRunSearch');
+
+      grid.innerHTML = '';
+      countLabel.textContent = stagedRefFiles.length;
+      clearBtn.classList.toggle('hidden', stagedRefFiles.length === 0);
+      searchBtn.disabled = stagedRefFiles.length === 0;
+
+      stagedRefFiles.forEach((file, idx) => {
+        const url = URL.createObjectURL(file);
+        const thumb = document.createElement('div');
+        thumb.className = 'relative aspect-square bg-slate-100 rounded-xl border border-slate-200 overflow-hidden group';
+        thumb.innerHTML = `
+          <img src="${url}" class="w-full h-full object-cover">
+          <button onclick="removeRefFile(${idx})" class="absolute top-1 right-1 w-4 h-4 bg-slate-900/80 hover:bg-rose-600 text-white rounded-md text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition">✕</button>
+        `;
+        grid.appendChild(thumb);
+      });
+    }
+
+    function removeRefFile(idx) {
+      stagedRefFiles.splice(idx, 1);
+      renderRefThumbs();
+    }
+
+    function clearRefPhotos() {
+      stagedRefFiles = [];
+      renderRefThumbs();
+    }
+
+    // ── LIVE CAMERA ───────────────────────────────────────────────
+    async function startCamera() {
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false });
+        document.getElementById('cameraVideo').srcObject = cameraStream;
+        document.getElementById('cameraPlaceholder').classList.add('hidden');
+        document.getElementById('cameraGuide').classList.remove('hidden');
+        document.getElementById('btnCapture').disabled = false;
+        document.getElementById('btnStartCamera').textContent = 'Cam Active';
+      } catch (err) {
+        alert("Camera error: " + err.message);
+      }
     }
 
     function stopCamera() {
-      stopDetectionLoops();
-      captureInProgress = false;
       if (cameraStream) {
         cameraStream.getTracks().forEach(t => t.stop());
         cameraStream = null;
       }
-      cameraVideo.srcObject = null;
-      cameraPlaceholder.classList.remove('hidden');
-      cameraGuide.classList.add('hidden');
-      captureBadge.classList.add('hidden');
-      document.getElementById('autoModeBadge').classList.add('hidden');
-      document.getElementById('autoStatusLine').classList.add('hidden');
-      btnCapture.disabled     = true;
-      btnStopCamera.disabled  = true;
-      btnStartCamera.disabled = false;
+      document.getElementById('cameraPlaceholder').classList.remove('hidden');
+      document.getElementById('cameraGuide').classList.add('hidden');
+      document.getElementById('btnCapture').disabled = true;
+      document.getElementById('btnStartCamera').textContent = 'Start Cam';
     }
 
-    function captureFrame(fromAuto = false) {
-      captureFrameAsync(fromAuto);
-    }
-
-    function captureFrameAsync(fromAuto = false) {
-      return new Promise((resolve) => {
-        if (!cameraStream || selectedFiles.length >= 4) {
-          if (!fromAuto && selectedFiles.length >= 4) alert('Maximum 4 photos reached. Remove one first.');
-          resolve(false);
-          return;
+    function captureSelfie() {
+      if (!cameraStream) return;
+      const video = document.getElementById('cameraVideo');
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext('2d');
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, 0, 0);
+      canvas.toBlob(blob => {
+        if (blob) {
+          const file = new File([blob], `selfie_${Date.now()}.jpg`, { type: 'image/jpeg' });
+          handleRefFiles([file]);
         }
-        const canvas = document.createElement('canvas');
-        canvas.width  = cameraVideo.videoWidth  || 640;
-        canvas.height = cameraVideo.videoHeight || 480;
-        const ctx = canvas.getContext('2d');
-        // Un-mirror (CSS mirror was only for preview feel)
-        ctx.translate(canvas.width, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(cameraVideo, 0, 0, canvas.width, canvas.height);
-
-        // Flash effect
-        const flash = document.createElement('div');
-        flash.style.cssText = 'position:absolute;inset:0;background:white;opacity:0.75;border-radius:12px;pointer-events:none;transition:opacity 0.3s ease';
-        cameraVideo.parentElement.appendChild(flash);
-        requestAnimationFrame(() => { flash.style.opacity = '0'; setTimeout(() => flash.remove(), 350); });
-
-        canvas.toBlob((blob) => {
-          const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-          const file = new File([blob], `capture_${timestamp}.jpg`, { type: 'image/jpeg' });
-          selectedFiles.push(file);
-          renderPreviews();
-          updateCaptureBadge();
-          resolve(true);
-        }, 'image/jpeg', 0.92);
-      });
+      }, 'image/jpeg', 0.95);
     }
 
-    function updateCaptureBadge() {
-      captureBadge.textContent = `${selectedFiles.length} / 4`;
-    }
+    // ── SEARCH IN EVENT ───────────────────────────────────────────
+    async function executeSearch() {
+      if (stagedRefFiles.length === 0 || !currentEvent) return;
 
-    // ── Shared preview ─────────────────────────────────────────────────────
-    function renderPreviews() {
-      thumbGrid.innerHTML = '';
-      if (selectedFiles.length === 0) {
-        previewContainer.classList.add('hidden');
-        return;
-      }
-      previewContainer.classList.remove('hidden');
-      selectedFiles.forEach((file, index) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          const div = document.createElement('div');
-          div.className = 'relative group rounded-lg overflow-hidden aspect-square border border-slate-700 bg-slate-900';
-          // Camera icon badge for captured photos
-          const isCapture = file.name.startsWith('capture_');
-          div.innerHTML = `
-            <img src="${e.target.result}" class="w-full h-full object-cover">
-            ${isCapture ? '<span class="absolute bottom-1 left-1 text-[9px] bg-indigo-600/80 text-white px-1 rounded"><i class="fa-solid fa-camera"></i></span>' : ''}
-            <button onclick="removeFile(${index})" class="absolute top-1 right-1 bg-red-600/80 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] opacity-0 group-hover:opacity-100 transition">✕</button>
-          `;
-          thumbGrid.appendChild(div);
-        };
-        reader.readAsDataURL(file);
-      });
-      updateCaptureBadge();
-    }
+      const loader = document.getElementById('searchLoader');
+      const grid = document.getElementById('galleryGrid');
+      const searchBtn = document.getElementById('btnRunSearch');
 
-    window.removeFile = function(index) {
-      selectedFiles.splice(index, 1);
-      renderPreviews();
-    };
+      grid.innerHTML = '';
+      loader.classList.remove('hidden');
+      searchBtn.disabled = true;
 
-    window.clearAllFiles = function() {
-      selectedFiles = [];
-      renderPreviews();
-    };
+      const formData = new FormData();
+      stagedRefFiles.forEach(f => formData.append('files', f));
 
-    // ── Event & Source Filtering State ─────────────────────────────────────
-    let currentEventId = '';      // Active event ID filter ('', or integer ID)
-    let currentEventName = 'All Events (Global)';
-    let currentSourceFilter = ''; // '' (all), 'local', 'gdrive'
-    let currentAllPhotos = [];    // Cached photos when browsing gallery
-    let loadedEventsList = [];    // Cached events
-
-    // ── Load Events as Modern Glowing Cards (Landing Section) ──────────────
-    async function loadEvents() {
       try {
-        const res = await fetch('/api/events');
-        if (!res.ok) return;
-        loadedEventsList = await res.json();
-        const grid = document.getElementById('eventsGrid');
-        if (!grid) return;
+        const res = await fetch(`/api/search?top_k=200&event_id=${currentEvent.id}`, { method: 'POST', body: formData });
+        const data = await res.json();
 
-        grid.innerHTML = '';
+        loader.classList.add('hidden');
+        searchBtn.disabled = false;
 
-        // "All Events (Global)" Master Card
-        const allPhotosCount = loadedEventsList.reduce((acc, e) => acc + (e.photo_count || 0), 0);
-        const allCard = document.createElement('div');
-        allCard.className = `cursor-pointer px-4 py-3 rounded-xl flex items-center gap-3 min-w-[200px] shrink-0 ${currentEventId === '' ? 'glow-card-active' : 'glow-card'}`;
-        allCard.onclick = () => selectEvent('');
-        allCard.innerHTML = `
-          <div class="w-9 h-9 rounded-lg bg-blue-600/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 shrink-0">
-            <i class="fa-solid fa-globe"></i>
-          </div>
-          <div class="truncate">
-            <h4 class="text-xs font-bold text-white tracking-wide truncate">All Events (Global)</h4>
-            <p class="text-[10px] font-mono text-cyan-300/80">${allPhotosCount} photos indexed</p>
+        if (res.ok) {
+          currentSearchResults = data.results || [];
+          document.getElementById('gallerySubtitle').textContent = 
+            `Found ${data.total_matches || 0} matching photos in ${currentEvent.name}`;
+
+          document.getElementById('countStrong').textContent = data.tier_counts?.strong || 0;
+          document.getElementById('countLikely').textContent = data.tier_counts?.likely || 0;
+          document.getElementById('countPossible').textContent = data.tier_counts?.possible || 0;
+
+          renderGallery(currentSearchResults);
+        } else {
+          alert("Search failed: " + (data.detail || "Unknown error"));
+        }
+      } catch (err) {
+        loader.classList.add('hidden');
+        searchBtn.disabled = false;
+        alert("Search network error: " + err.message);
+      }
+    }
+
+    // ── GALLERY RENDERING ──────────────────────────────────────────
+    function setTierFilter(tier) {
+      currentTierFilter = tier;
+      ['all', 'strong', 'likely', 'possible'].forEach(t => {
+        const btn = document.getElementById(`pillTier${t.charAt(0).toUpperCase() + t.slice(1)}`);
+        const isActive = t === tier;
+        btn.className = isActive 
+          ? 'px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-sm' 
+          : 'px-2.5 py-1 text-slate-600 hover:text-slate-900';
+      });
+      filterGalleryResults();
+    }
+
+    function filterGalleryResults() {
+      const filtered = currentSearchResults.filter(item => {
+        if (currentTierFilter !== 'all' && item.tier !== currentTierFilter) return false;
+        return true;
+      });
+      renderGallery(filtered);
+    }
+
+    function renderGallery(photos) {
+      const grid = document.getElementById('galleryGrid');
+      grid.innerHTML = '';
+
+      if (!photos || photos.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full py-16 text-center text-slate-400 bg-white border border-slate-200 rounded-2xl">
+            <p class="text-xs font-semibold text-slate-700">No photos matched the active criteria</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Try selecting "All" confidence tier or another camera filter.</p>
           </div>
         `;
-        grid.appendChild(allCard);
-
-        // Individual Event Cards
-        loadedEventsList.forEach(ev => {
-          const isSelected = String(currentEventId) === String(ev.id);
-          const isLocal = ev.source_type === 'local';
-          const card = document.createElement('div');
-          card.className = `cursor-pointer px-4 py-3 rounded-xl flex items-center gap-3 min-w-[220px] max-w-[280px] shrink-0 ${isSelected ? 'glow-card-active' : 'glow-card'}`;
-          card.onclick = () => selectEvent(ev.id);
-
-          const iconClass = isLocal ? 'fa-solid fa-folder text-blue-400' : 'fa-brands fa-google-drive text-emerald-400';
-          const iconBg = isLocal ? 'bg-blue-600/10 border-blue-500/30' : 'bg-emerald-600/10 border-emerald-500/30';
-          const badgeText = isLocal ? 'LOCAL' : 'DRIVE';
-
-          card.innerHTML = `
-            <div class="w-9 h-9 rounded-lg ${iconBg} border flex items-center justify-center shrink-0">
-              <i class="${iconClass}"></i>
-            </div>
-            <div class="truncate flex-1">
-              <div class="flex items-center gap-1.5">
-                <h4 class="text-xs font-bold text-white truncate tracking-tight" title="${ev.name}">${ev.name}</h4>
-                <span class="text-[8px] font-mono font-bold px-1.5 py-0.2 rounded bg-blue-950 border border-blue-800/80 text-cyan-300 shrink-0">${badgeText}</span>
-              </div>
-              <p class="text-[10px] font-mono text-slate-400 mt-0.5">
-                <span class="text-cyan-400 font-semibold">${ev.photo_count || 0}</span> photos · <span class="text-blue-400">${ev.total_faces || 0}</span> faces
-              </p>
-            </div>
-          `;
-          grid.appendChild(card);
-        });
-
-        await updateStatsForCurrentScope();
-      } catch (err) {
-        console.error('Failed to load events', err);
+        return;
       }
+
+      photos.forEach(photo => {
+        const isSelected = selectedPhotoIds.has(photo.photo_id);
+        const tierToken = TIER_TOKENS[photo.tier] || TIER_TOKENS.possible;
+        const cameraName = photo.subfolder_path || 'Standard';
+
+        const card = document.createElement('div');
+        card.className = `group bg-white border rounded-2xl overflow-hidden transition-all duration-200 shadow-sm hover:shadow-md ${
+          isSelected ? 'border-blue-600 ring-2 ring-blue-100' : 'border-slate-200 hover:border-slate-300'
+        }`;
+
+        card.innerHTML = `
+          <div class="relative aspect-[3/2] bg-slate-100 overflow-hidden cursor-pointer" onclick="openLightbox(${photo.photo_id})">
+            <img src="/api/photos/${photo.photo_id}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+            
+            <div class="absolute top-2.5 inset-x-2.5 flex items-center justify-between" onclick="event.stopPropagation()">
+              <button onclick="toggleSelectPhoto(${photo.photo_id})" class="w-5 h-5 rounded-md border flex items-center justify-center font-mono text-xs transition ${
+                isSelected ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white/90 border-slate-300 text-transparent hover:border-slate-500'
+              }">✓</button>
+
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shadow-sm ${tierToken.bg}">
+                ${tierToken.label} ${(photo.similarity_score * 100).toFixed(0)}%
+              </span>
+            </div>
+          </div>
+
+          <div class="p-3 border-t border-slate-100 flex items-center justify-between text-xs font-medium">
+            <div class="truncate max-w-[130px]">
+              <div class="text-slate-800 font-semibold truncate">${photo.numbered_filename}</div>
+              <div class="text-[10px] text-slate-400 truncate mt-0.5">${cameraName}</div>
+            </div>
+            <div class="text-right">
+              <span class="text-[11px] text-blue-600 font-semibold hover:underline cursor-pointer" onclick="openLightbox(${photo.photo_id})">View</span>
+            </div>
+          </div>
+        `;
+
+        grid.appendChild(card);
+      });
+
+      updateExportTray();
     }
 
-    async function selectEvent(eventId) {
-      currentEventId = eventId ? String(eventId) : '';
-      const matched = loadedEventsList.find(e => String(e.id) === String(currentEventId));
-      currentEventName = matched ? matched.name : 'All Events (Global)';
+    // ── SELECTION & EXPORT TRAY ────────────────────────────────────
+    function handleSelectionOption(val) {
+      if (val === 'all') {
+        selectedPhotoIds = new Set(currentSearchResults.map(p => p.photo_id));
+      } else if (val === 'strong') {
+        selectedPhotoIds = new Set(
+          currentSearchResults.filter(p => p.tier === 'strong').map(p => p.photo_id)
+        );
+      } else if (val === 'none') {
+        selectedPhotoIds.clear();
+      }
+      syncSelectionDropdownState();
+      filterGalleryResults();
+    }
 
-      // Refresh card visual active states
-      await loadEvents();
+    function toggleSelectPhoto(id) {
+      if (selectedPhotoIds.has(id)) selectedPhotoIds.delete(id);
+      else selectedPhotoIds.add(id);
+      syncSelectionDropdownState();
+      filterGalleryResults();
+    }
 
-      // Reset search result state
-      currentSearchResults = [];
-      const tierSummary = document.getElementById('tierSummary');
-      if (tierSummary) tierSummary.classList.add('hidden');
-      renderPhotoGrid([], false);
+    function syncSelectionDropdownState() {
+      const dd = document.getElementById('selectModeDropdown');
+      const optCustom = document.getElementById('optCustomSelection');
+      const total = currentSearchResults.length;
+      const count = selectedPhotoIds.size;
+      const strongCount = currentSearchResults.filter(p => p.tier === 'strong').length;
 
-      // Update action button visibilities
-      const btnResync = document.getElementById('btnResyncEvent');
-      const btnFresh = document.getElementById('btnFreshResetEvent');
-      const btnDelete = document.getElementById('btnDeleteEvent');
-      if (currentEventId) {
-        if (btnResync) btnResync.classList.remove('hidden');
-        if (btnFresh) btnFresh.classList.remove('hidden');
-        if (btnDelete) btnDelete.classList.remove('hidden');
+      if (count === 0) {
+        dd.value = 'none';
+        optCustom.disabled = true;
+        optCustom.textContent = 'Personal Selection (0)';
+      } else if (total > 0 && count === total) {
+        dd.value = 'all';
+        optCustom.disabled = true;
+        optCustom.textContent = 'Personal Selection (0)';
+      } else if (strongCount > 0 && count === strongCount && currentSearchResults.filter(p => p.tier === 'strong').every(p => selectedPhotoIds.has(p.photo_id))) {
+        dd.value = 'strong';
+        optCustom.disabled = true;
+        optCustom.textContent = 'Personal Selection (0)';
       } else {
-        if (btnResync) btnResync.classList.add('hidden');
-        if (btnFresh) btnFresh.classList.add('hidden');
-        if (btnDelete) btnDelete.classList.add('hidden');
+        // User manually selected photos: personal selection category
+        optCustom.disabled = false;
+        optCustom.textContent = `Personal Selection (${count})`;
+        dd.value = 'custom';
       }
-
-      await updateStatsForCurrentScope();
     }
 
-    async function updateStatsForCurrentScope() {
+    function updateExportTray() {
+      const tray = document.getElementById('exportTray');
+      const countEl = document.getElementById('traySelectedCount');
+      const labelEl = document.getElementById('traySelectedLabel');
+
+      if (selectedPhotoIds.size > 0) {
+        tray.classList.remove('hidden');
+        countEl.textContent = selectedPhotoIds.size;
+        labelEl.textContent = `${selectedPhotoIds.size} ${selectedPhotoIds.size === 1 ? 'Photo' : 'Photos'} Selected`;
+      } else {
+        tray.classList.add('hidden');
+      }
+    }
+
+    async function downloadSelectedZip() {
+      if (selectedPhotoIds.size === 0) return;
       try {
-        const url = currentEventId ? `/api/stats?event_id=${currentEventId}` : '/api/stats';
-        const res = await fetch(url);
-        const data = await res.json();
-        
-        document.getElementById('statPhotos').textContent = data.total_photos || 0;
-        document.getElementById('statFaces').textContent  = data.total_faces  || 0;
-        document.getElementById('statsBadge').classList.remove('hidden');
-      } catch (err) {
-        console.error('Failed to update stats for scope', err);
-      }
-    }
-
-    // ── Live Background Sync Progress Polling ──────────────────────────────
-    let syncPollingInterval = null;
-
-    function startSyncProgressPolling(customTitle) {
-      const card = document.getElementById('liveSyncCard');
-      const titleEl = document.getElementById('syncCardTitle');
-      const pctEl = document.getElementById('syncCardPercentage');
-      const barEl = document.getElementById('syncCardProgressBar');
-      const msgEl = document.getElementById('syncCardStatusMsg');
-      const countsEl = document.getElementById('syncCardCounts');
-
-      if (customTitle && titleEl) titleEl.textContent = customTitle;
-      if (card) card.classList.remove('hidden');
-
-      if (syncPollingInterval) clearInterval(syncPollingInterval);
-
-      syncPollingInterval = setInterval(async () => {
-        try {
-          const res = await fetch('/api/events/progress');
-          if (!res.ok) return;
-          const prog = await res.json();
-
-          if (prog && prog.is_running) {
-            if (titleEl && prog.event_name) titleEl.textContent = `Syncing: ${prog.event_name}`;
-            if (pctEl) pctEl.textContent = `${prog.percentage || 0}%`;
-            if (barEl) barEl.style.width = `${prog.percentage || 0}%`;
-            if (msgEl) msgEl.textContent = prog.message || 'Processing photos...';
-            if (countsEl) countsEl.textContent = `${prog.current || 0} / ${prog.total || 0}`;
-          } else if (prog && prog.phase === 'completed') {
-            if (pctEl) pctEl.textContent = '100%';
-            if (barEl) barEl.style.width = '100%';
-            if (msgEl) msgEl.textContent = prog.message || 'Complete!';
-            if (countsEl) countsEl.textContent = `${prog.total || 0} / ${prog.total || 0}`;
-            clearInterval(syncPollingInterval);
-            syncPollingInterval = null;
-            setTimeout(() => {
-              if (card) card.classList.add('hidden');
-            }, 3000);
-          } else if (prog && prog.phase === 'error') {
-            if (msgEl) msgEl.textContent = prog.message || 'Error occurred during sync';
-            clearInterval(syncPollingInterval);
-            syncPollingInterval = null;
-          }
-        } catch (e) {
-          // ignore transient poll failure
+        const res = await fetch('/api/download-zip', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ photo_ids: Array.from(selectedPhotoIds) })
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `matched_photos_${Date.now()}.zip`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        } else {
+          alert("ZIP download failed.");
         }
-      }, 800);
+      } catch (err) {
+        alert("Download error: " + err.message);
+      }
     }
 
-    function stopSyncProgressPolling() {
-      if (syncPollingInterval) {
-        clearInterval(syncPollingInterval);
-        syncPollingInterval = null;
+    // ── LIGHTBOX ───────────────────────────────────────────────────
+    function openLightbox(photoId) {
+      const photo = currentSearchResults.find(p => p.photo_id === photoId);
+      if (!photo) return;
+
+      document.getElementById('lightboxImage').src = `/api/photos/${photo.photo_id}`;
+      document.getElementById('lightboxFilename').textContent = photo.numbered_filename;
+      document.getElementById('lightboxCamera').textContent = photo.subfolder_path || 'Standard Camera';
+      document.getElementById('lightboxDownloadBtn').href = `/api/photos/${photo.photo_id}`;
+
+      const tierToken = TIER_TOKENS[photo.tier] || TIER_TOKENS.possible;
+      const chip = document.getElementById('lightboxTierChip');
+      chip.textContent = `${tierToken.label} ${(photo.similarity_score * 100).toFixed(0)}% MATCH`;
+      chip.className = `px-2 py-0.5 rounded text-[10px] font-bold border ${tierToken.bg}`;
+
+      document.getElementById('lightboxModal').classList.remove('hidden');
+    }
+
+    function closeLightbox() {
+      document.getElementById('lightboxModal').classList.add('hidden');
+    }
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        closeLightbox();
+        closeLocalModal();
+        closeGDriveModal();
+        closeExportModal();
       }
-      const card = document.getElementById('liveSyncCard');
-      if (card) card.classList.add('hidden');
+    });
+
+    // ── MODALS TOGGLES ─────────────────────────────────────────────
+    function openLocalModal() { document.getElementById('localModal').classList.remove('hidden'); }
+    function closeLocalModal() { document.getElementById('localModal').classList.add('hidden'); }
+    function openGDriveModal() { document.getElementById('gdriveModal').classList.remove('hidden'); checkGDriveStatus(); }
+    function closeGDriveModal() { document.getElementById('gdriveModal').classList.add('hidden'); }
+    function openExportModal() {
+      document.getElementById('exportStagedCount').textContent = selectedPhotoIds.size;
+      document.getElementById('exportModal').classList.remove('hidden');
+    }
+    function closeExportModal() { document.getElementById('exportModal').classList.add('hidden'); }
+
+    // ── BROWSE FOLDER HELPERS ──────────────────────────────────────
+    async function browseLocalFolder() {
+      try {
+        const res = await fetch('/api/local/browse-folder', { method: 'POST' });
+        const d = await res.json();
+        if (d.folder_path) document.getElementById('localFolderPathInput').value = d.folder_path;
+      } catch (e) {}
+    }
+
+    async function browseExportFolder() {
+      try {
+        const res = await fetch('/api/local/browse-folder', { method: 'POST' });
+        const d = await res.json();
+        if (d.folder_path) document.getElementById('exportTargetFolderInput').value = d.folder_path;
+      } catch (e) {}
+    }
+
+    async function startLocalSync() {
+      const folder = document.getElementById('localFolderPathInput').value.trim();
+      const name = document.getElementById('localEventNameInput').value.trim();
+      if (!folder) { alert('Folder path is required'); return; }
+
+      const prog = document.getElementById('localSyncProgress');
+      prog.classList.remove('hidden');
+      document.getElementById('btnStartLocalSync').disabled = true;
+
+      try {
+        const res = await fetch(`/api/local/sync?folder_path=${encodeURIComponent(folder)}&event_name=${encodeURIComponent(name)}`, { method: 'POST' });
+        const data = await res.json();
+        if (res.ok) {
+          alert("Folder indexed successfully!");
+          closeLocalModal();
+          await loadEvents();
+        } else {
+          alert("Error: " + (data.detail || "Unknown error"));
+        }
+      } catch (err) {
+        alert("Network error: " + err.message);
+      } finally {
+        document.getElementById('btnStartLocalSync').disabled = false;
+        prog.classList.add('hidden');
+      }
+    }
+
+    async function checkGDriveStatus() {
+      try {
+        const res = await fetch('/api/gdrive/status');
+        const data = await res.json();
+        const badge = document.getElementById('gdriveAuthBadge');
+        const desc = document.getElementById('gdriveStatusDesc');
+        if (data.connected) {
+          badge.classList.remove('hidden');
+          desc.textContent = `Connected: ${data.account_email || 'Authenticated'}`;
+        } else {
+          badge.classList.add('hidden');
+          desc.textContent = "credentials.json file not found.";
+        }
+      } catch (e) {}
+    }
+
+    async function startGDriveSync() {
+      const folder = document.getElementById('gdriveFolderInput').value.trim();
+      const name = document.getElementById('gdriveEventNameInput').value.trim();
+      if (!folder) { alert("Drive link or ID required."); return; }
+
+      document.getElementById('btnStartGDriveSync').disabled = true;
+      try {
+        const res = await fetch(`/api/events/sync?folder_id=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`, { method: 'POST' });
+        const data = await res.json();
+        if (res.ok) {
+          alert("Google Drive sync complete!");
+          closeGDriveModal();
+          await loadEvents();
+        } else {
+          alert("Sync failed: " + (data.detail || "Unknown error"));
+        }
+      } catch (e) {
+        alert("Error: " + e.message);
+      } finally {
+        document.getElementById('btnStartGDriveSync').disabled = false;
+      }
+    }
+
+    async function executeExportToFolder() {
+      const dest = document.getElementById('exportTargetFolderInput').value.trim();
+      if (!dest) { alert("Destination folder path is required."); return; }
+
+      try {
+        const res = await fetch('/api/events/export-folder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target_folder: dest, photo_ids: Array.from(selectedPhotoIds) })
+        });
+        const d = await res.json();
+        if (res.ok) {
+          alert(`Copied ${d.copied_count} photos to:\n${d.target_folder}`);
+          closeExportModal();
+        } else {
+          alert("Export failed: " + (d.detail || "Unknown error"));
+        }
+      } catch (err) {
+        alert("Export error: " + err.message);
+      }
     }
 
     async function resyncCurrentEvent(freshReset = false) {
-      if (!currentEventId) {
-        alert('Please click on an event section card to select it first.');
-        return;
-      }
-
-      const eventName = currentEventName || `Event #${currentEventId}`;
-
-      let confirmPrompt = '';
-      if (freshReset) {
-        confirmPrompt = `⚠️ RESET DATA for "${eventName}"?\n\nThis will:\n1. Completely wipe current database and vector entries for this event.\n2. Renumber all Drive photos cleanly starting from photo_0001.jpg.\n3. Re-index all photos and extract fresh embeddings.\n\n(Your photos on Google Drive will NOT be deleted, only renamed & freshly indexed). Continue?`;
-      } else {
-        confirmPrompt = `UPDATE DATA for "${eventName}"?\n\nThis will:\n1. Keep all existing photo numbers.\n2. Find only NEW unindexed photos and assign continuation numbers.\n3. Index only new photos into FAISS. Continue?`;
-      }
-
-      if (!confirm(confirmPrompt)) {
-        return;
-      }
-
-      loader.classList.remove('hidden');
-      resultsGrid.classList.add('hidden');
-      loaderText.textContent = freshReset ? `Resetting data & re-indexing "${eventName}"...` : `Updating data for "${eventName}" from Google Drive...`;
-      startSyncProgressPolling(freshReset ? `Reset Data: ${eventName}` : `Update Data: ${eventName}`);
-
+      if (!currentEvent) return;
+      if (!confirm(`Check for newly added photos in "${currentEvent.name}"?`)) return;
       try {
-        const res = await fetch(`/api/events/${currentEventId}/resync?fresh_reset=${freshReset}`, { method: 'POST' });
+        const res = await fetch(`/api/events/${currentEvent.id}/resync?fresh_reset=${freshReset}`, { method: 'POST' });
         const data = await res.json();
-        loader.classList.add('hidden');
-        resultsGrid.classList.remove('hidden');
-
         if (res.ok) {
-          const d = data.data;
-          let summaryMsg = freshReset ? `✨ Reset Data Complete for "${d.event_name}"!\n\n` : `✨ Update Data Complete for "${d.event_name}"!\n\n`;
-          summaryMsg += `• Duplicates Removed: ${d.duplicates_removed}\n`;
-          summaryMsg += `• Files Renamed on Drive: ${d.files_renamed}\n`;
-          summaryMsg += `• Newly Processed Photos: ${d.newly_processed_photos}\n`;
-          summaryMsg += `• Skipped Existing Photos: ${d.skipped_existing_photos}\n`;
-          summaryMsg += `• Total Event Photos: ${d.total_photos}`;
-
-          alert(summaryMsg);
+          alert(`Sync complete!\nSkipped: ${data.data.skipped_existing_photos}\nNew photos: ${data.data.newly_processed_photos}`);
           await loadEvents();
         } else {
-          stopSyncProgressPolling();
-          alert('❌ Re-Sync Failed:\n\n' + (data.detail || 'Unknown error'));
+          alert("Re-sync failed: " + (data.detail || "Unknown error"));
         }
-      } catch (err) {
-        stopSyncProgressPolling();
-        loader.classList.add('hidden');
-        resultsGrid.classList.remove('hidden');
-        alert('Network error during Re-Sync: ' + err.message);
+      } catch (e) {
+        alert("Network error: " + e.message);
       }
     }
 
     async function deleteCurrentEvent() {
-      if (!currentEventId) {
-        alert('Please click on an event section card to select it first.');
-        return;
-      }
-
-      const eventName = currentEventName || `Event #${currentEventId}`;
-
-      if (!confirm(`⚠️ Are you sure you want to delete "${eventName}"?\n\nThis will remove the event and all its indexed photos and face data from the system database. (Your actual Google Drive files will not be deleted).`)) {
-        return;
-      }
-
+      if (!currentEvent) return;
+      if (!confirm(`Delete "${currentEvent.name}" from FIND ME? (Original files will remain safe).`)) return;
       try {
-        const res = await fetch(`/api/events/${currentEventId}`, { method: 'DELETE' });
-        const data = await res.json();
+        const res = await fetch(`/api/events/${currentEvent.id}`, { method: 'DELETE' });
         if (res.ok) {
-          alert(`Event "${eventName}" deleted successfully.`);
-          currentEventId = '';
-          currentEventName = 'All Events (Global)';
+          alert("Event removed.");
           await loadEvents();
-          selectEvent('');
-        } else {
-          alert('Failed to delete event: ' + (data.detail || 'Unknown error'));
+          navigateTo('events');
         }
-      } catch (err) {
-        alert('Error deleting event: ' + err.message);
-      }
+      } catch (e) {}
     }
-
-
-    // ── Stats ──────────────────────────────────────────────────────────────
-    async function loadStats() {
-      await updateStatsForCurrentScope();
-    }
-
-    // ── Results grid ───────────────────────────────────────────────────────
-    function renderPhotoGrid(items, isSearchResult = false) {
-      resultsGrid.innerHTML = '';
-      if (!isSearchResult || !items || items.length === 0) {
-        if (!isSearchResult) {
-          resultStatus.textContent = 'Upload or capture reference photos on the left, then click "Search Person".';
-          resultsGrid.innerHTML = `
-            <div class="col-span-full py-20 text-center text-slate-500">
-              <div class="w-16 h-16 rounded-2xl bg-blue-600/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center mx-auto mb-4 text-2xl shadow-[0_0_25px_rgba(0,180,255,0.2)]">
-                <i class="fa-solid fa-magnifying-glass"></i>
-              </div>
-              <h3 class="text-sm font-bold text-slate-200 tracking-wide mb-1">System Standby — Ready to Match</h3>
-              <p class="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">Add a reference selfie or click Live Camera. The AI engine will cross-reference faces across all event subfolders seamlessly.</p>
-            </div>`;
-        } else {
-          resultStatus.textContent = 'No matches found. Try a different or clearer reference photo.';
-          resultsGrid.innerHTML = `
-            <div class="col-span-full py-20 text-center text-slate-500">
-              <div class="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto mb-4 text-2xl shadow-[0_0_20px_rgba(245,158,11,0.2)]">
-                <i class="fa-regular fa-face-frown"></i>
-              </div>
-              <h3 class="text-sm font-bold text-slate-200 tracking-wide mb-1">No Matching Faces Detected</h3>
-              <p class="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">No faces matched the reference photo in "${currentEventName}". Try uploading another angle or a higher-quality photo.</p>
-            </div>`;
-        }
-        return;
-      }
-
-      items.forEach(item => {
-        const card = document.createElement('div');
-        card.className = 'group relative bg-[#050b18] border border-blue-900/60 hover:border-cyan-400/80 rounded-xl overflow-hidden shadow-lg transition-all duration-200 hover:shadow-[0_0_20px_rgba(0,180,255,0.2)] hover:-translate-y-1 flex flex-col h-fit';
-        const photoId = item.photo_id;
-        const photoName = item.numbered_filename || item.filename;
-        const isGDrive = item.source_type === 'gdrive';
-        const eventName = item.event_name || (isGDrive ? 'Google Drive' : 'Local Stock');
-
-        let tierBadgeHtml = '';
-        if (item.tier) {
-          const s = TIER_STYLES[item.tier] || TIER_STYLES.possible;
-          tierBadgeHtml = `
-            <div class="absolute top-2 right-2 flex items-center gap-1.5 px-2 py-0.5 rounded-full ${s.bg} backdrop-blur-md text-[11px] font-mono font-bold ${s.text} shadow-md">
-              <span class="w-1.5 h-1.5 rounded-full ${s.dot} inline-block animate-pulse"></span>
-              ${item.percentage}%
-            </div>
-            <div class="absolute top-8 right-2 px-2 py-0.5 rounded-md ${s.bg} backdrop-blur-md text-[9px] font-bold ${s.text} opacity-95">
-              ${item.tier_label}
-            </div>`;
-        }
-
-        // Source badge showing Event name
-        const sourceBadgeHtml = isGDrive
-          ? `<span class="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-700/60 text-[9px] text-cyan-300 font-mono font-semibold flex items-center gap-1 truncate max-w-[130px]" title="Drive Event: ${eventName}"><i class="fa-brands fa-google-drive"></i> ${eventName}</span>`
-          : `<span class="px-1.5 py-0.5 rounded bg-blue-950/80 border border-blue-800/60 text-[9px] text-blue-300 font-mono font-semibold flex items-center gap-1 truncate max-w-[130px]" title="Local Folder: ${eventName}"><i class="fa-solid fa-folder"></i> ${eventName}</span>`;
-
-        card.innerHTML = `
-          <div class="aspect-square bg-[#02050c] overflow-hidden relative border-b border-blue-950/60">
-            <img src="/api/photos/${photoId}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
-            ${tierBadgeHtml}
-            <div class="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/80 backdrop-blur-md text-[10px] font-mono text-slate-300 flex items-center gap-1.5 max-w-[calc(100%-16px)] border border-blue-900/40">
-              <span class="text-cyan-400 font-bold">#${item.photo_number || item.photo_id}</span>
-              ${sourceBadgeHtml}
-            </div>
-          </div>
-          <div class="p-3 flex-1 flex flex-col justify-between space-y-2">
-            <div>
-              <p class="text-xs font-bold text-slate-100 truncate">${item.numbered_filename}</p>
-              <p class="text-[10px] text-slate-400 truncate mt-0.5 font-mono" title="${item.original_filename}">${item.original_filename}</p>
-            </div>
-            <div class="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-blue-950/60">
-              <span class="flex items-center gap-1"><i class="fa-solid fa-user text-[10px] text-cyan-400"></i> ${item.face_count || 1} face(s)</span>
-              <a href="/api/photos/${photoId}" target="_blank" class="text-cyan-400 hover:text-cyan-300 font-semibold flex items-center gap-1">
-                View <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
-              </a>
-            </div>
-          </div>`;
-        resultsGrid.appendChild(card);
-      });
-    }
-
-    // ── Search ─────────────────────────────────────────────────────────────
-    btnSearch.addEventListener('click', async () => {
-      if (selectedFiles.length === 0) {
-        alert('Please upload or capture at least 1 reference photo first.');
-        return;
-      }
-
-      // Stop camera automatically when search starts
-      stopCamera();
-
-      loader.classList.remove('hidden');
-      resultsGrid.classList.add('hidden');
-      tierSummary.classList.add('hidden');
-      loaderText.textContent = 'Running 3-level face search across all photos...';
-
-      const formData = new FormData();
-      selectedFiles.forEach(f => formData.append('files', f));
-
-      try {
-        let searchUrl = '/api/search?top_k=100';
-        if (currentEventId) {
-          searchUrl += `&event_id=${encodeURIComponent(currentEventId)}`;
-        }
-        const res  = await fetch(searchUrl, { method: 'POST', body: formData });
-        const data = await res.json();
-        loader.classList.add('hidden');
-        resultsGrid.classList.remove('hidden');
-
-        if (!res.ok) { alert(data.detail || 'Search failed.'); return; }
-
-        const tc = data.tier_counts || {};
-        tierSummary.classList.remove('hidden');
-        const showBadge = (id, countId, count) => {
-          const el = document.getElementById(id);
-          document.getElementById(countId).textContent = count;
-          if (count > 0) el.classList.remove('hidden'), el.classList.add('flex');
-          else el.classList.add('hidden');
-        };
-        showBadge('badgeStrong',   'countStrong',   tc.strong   || 0);
-        showBadge('badgeLikely',   'countLikely',   tc.likely   || 0);
-        showBadge('badgePossible', 'countPossible', tc.possible || 0);
-
-        const total = data.total_matches || 0;
-        resultStatus.textContent = total > 0
-          ? `Found ${total} matching photo${total !== 1 ? 's' : ''} across all confidence levels.`
-          : 'No matches found. Try a different or clearer reference photo.';
-
-        currentSearchResults = data.results || [];
-        renderPhotoGrid(data.results, true);
-      } catch (err) {
-        loader.classList.add('hidden');
-        resultsGrid.classList.remove('hidden');
-        alert('An error occurred while searching: ' + err.message);
-      }
-    });
-
-    let currentSearchResults = [];
-
-    // ── Download All Matches as ZIP ─────────────────────────────────────────
-    async function downloadAllMatchesZip() {
-      if (!currentSearchResults || currentSearchResults.length === 0) {
-        alert('No search results to download.');
-        return;
-      }
-
-      const btn = document.getElementById('btnDownloadZip');
-      const origText = btn.innerHTML;
-      btn.innerHTML = '<i class="fa-solid fa-spinner animate-spin"></i> Bundling ZIP...';
-      btn.disabled = true;
-
-      try {
-        const photoIds = currentSearchResults.map(r => r.photo_id);
-        const res = await fetch('/api/download-zip', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ photo_ids: photoIds })
-        });
-
-        if (!res.ok) {
-          throw new Error('Failed to generate ZIP');
-        }
-
-        const blob = await res.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `find_me_matches_${new Date().toISOString().slice(0, 10)}.zip`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-      } catch (err) {
-        alert('Error downloading ZIP: ' + err.message);
-      } finally {
-        btn.innerHTML = origText;
-        btn.disabled = false;
-      }
-    }
-
-    // ── Export Matches as Structured JSON ──────────────────────────────────
-    function exportMatchesJson() {
-      if (!currentSearchResults || currentSearchResults.length === 0) {
-        alert('No search results to export.');
-        return;
-      }
-
-      const exportData = {
-        generated_at: new Date().toISOString(),
-        total_matches: currentSearchResults.length,
-        results: currentSearchResults.map(item => ({
-          photo_number: item.photo_number,
-          numbered_filename: item.numbered_filename,
-          original_filename: item.original_filename,
-          source: item.source_type || (item.gdrive_file_id ? 'gdrive' : 'local'),
-          similarity_score: item.similarity_score,
-          percentage: `${item.percentage}%`,
-          tier: item.tier,
-          tier_label: item.tier_label,
-          photo_link: item.source_type === 'gdrive' ? item.stored_path : `/api/photos/${item.numbered_filename}`,
-          matched_faces: item.matched_faces
-        }))
-      };
-
-      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `matched_photos_report_${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
-    }
-
-
-    // ── Local Indexing ─────────────────────────────────────────────────────
-    btnIndex.addEventListener('click', async () => {
-      if (!confirm('Start indexing photos from local/ folder (e.g. local_recruitment)? This will scan all subfolders, organize events, and extract face embeddings.')) return;
-      loader.classList.remove('hidden');
-      resultsGrid.classList.add('hidden');
-      loaderText.textContent = 'Scanning local folders and generating face embeddings (Fast InsightFace)...';
-      try {
-        const res  = await fetch('/api/index', { method: 'POST' });
-        const data = await res.json();
-        loader.classList.add('hidden');
-        resultsGrid.classList.remove('hidden');
-        if (res.ok) {
-          const d = data.data;
-          let msg = `✨ Local Indexing completed!\n\n`;
-          msg += `• Folders Processed: ${(d.events_processed || []).join(', ') || 'Local'}\n`;
-          msg += `• New Photos: ${d.newly_processed_photos}\n`;
-          msg += `• New Faces: ${d.newly_detected_faces}\n`;
-          msg += `• Total Photos: ${d.total_photos}`;
-          alert(msg);
-          await loadEvents();
-        } else {
-          alert('Indexing failed: ' + (data.detail || 'Unknown error'));
-        }
-      } catch (err) {
-        loader.classList.add('hidden');
-        resultsGrid.classList.remove('hidden');
-        alert('Error during indexing: ' + err.message);
-      }
-    });
-
-    // ── Google Drive Modal & Sync Logic ────────────────────────────────────
-    const btnOpenGDriveModal = document.getElementById('btnOpenGDriveModal');
-    const gdriveModal        = document.getElementById('gdriveModal');
-    const gdriveFolderInput  = document.getElementById('gdriveFolderInput');
-    const gdriveStatusBox    = document.getElementById('gdriveStatusBox');
-    const gdriveStatusIcon   = document.getElementById('gdriveStatusIcon');
-    const gdriveStatusTitle  = document.getElementById('gdriveStatusTitle');
-    const gdriveStatusDesc   = document.getElementById('gdriveStatusDesc');
-    const gdriveAuthBadge    = document.getElementById('gdriveAuthBadge');
-    const gdriveProgressBox  = document.getElementById('gdriveProgressBox');
-    const gdriveProgressMsg  = document.getElementById('gdriveProgressMsg');
-    const btnStartGDriveSync = document.getElementById('btnStartGDriveSync');
-
-    btnOpenGDriveModal.addEventListener('click', () => {
-      gdriveModal.classList.remove('hidden');
-      checkGDriveStatus();
-    });
-
-    function closeGDriveModal() {
-      gdriveModal.classList.add('hidden');
-    }
-
-    async function checkGDriveStatus() {
-      gdriveStatusIcon.innerHTML = '<i class="fa-solid fa-spinner animate-spin text-slate-400"></i>';
-      gdriveStatusTitle.textContent = 'Checking Drive connection...';
-      gdriveStatusDesc.textContent = 'Checking credentials file...';
-      gdriveAuthBadge.classList.add('hidden');
-      btnStartGDriveSync.disabled = true;
-
-      try {
-        const res = await fetch('/api/gdrive/status');
-        const data = await res.json();
-
-        if (data.connected) {
-          gdriveStatusIcon.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
-          gdriveStatusTitle.textContent = 'Connected to Google Drive';
-          gdriveStatusDesc.textContent = `Account: ${data.account_email || data.display_name || 'Authenticated'}`;
-          gdriveAuthBadge.textContent = (data.auth_type || 'Service Account').toUpperCase();
-          gdriveAuthBadge.className = 'text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-900/60 border border-emerald-700/60 text-emerald-300';
-          gdriveAuthBadge.classList.remove('hidden');
-          btnStartGDriveSync.disabled = false;
-
-          // Dynamically update copy text if account email returned
-          if (data.account_email && document.getElementById('serviceAccountEmailText')) {
-            document.getElementById('serviceAccountEmailText').textContent = data.account_email;
-          }
-        } else {
-          gdriveStatusIcon.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber-400"></i>';
-          gdriveStatusTitle.textContent = 'credentials.json Not Configured Yet';
-          gdriveStatusDesc.textContent = 'Place your Google Cloud credentials.json in project root directory, then click "Re-check Status".';
-          btnStartGDriveSync.disabled = true;
-        }
-      } catch (err) {
-        gdriveStatusIcon.innerHTML = '<i class="fa-solid fa-circle-xmark text-red-400"></i>';
-        gdriveStatusTitle.textContent = 'Status Check Failed';
-        gdriveStatusDesc.textContent = err.message;
-        btnStartGDriveSync.disabled = true;
-      }
-    }
-
-    // ── Copy Service Account Email ─────────────────────────────────────────
-    function copyServiceAccountEmail() {
-      const emailEl = document.getElementById('serviceAccountEmailText');
-      const btnText = document.getElementById('copyBtnText');
-      const email = emailEl ? emailEl.textContent.trim() : 'findme-drive-bot@findme-app-508806.iam.gserviceaccount.com';
-
-      navigator.clipboard.writeText(email).then(() => {
-        if (btnText) {
-          btnText.textContent = 'Copied!';
-          setTimeout(() => { btnText.textContent = 'Copy Email'; }, 2000);
-        }
-      }).catch(err => {
-        // Fallback for older browsers
-        const textarea = document.createElement('textarea');
-        textarea.value = email;
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-        if (btnText) {
-          btnText.textContent = 'Copied!';
-          setTimeout(() => { btnText.textContent = 'Copy Email'; }, 2000);
-        }
-      });
-    }
-
-    // ── Modal live-progress helpers ──────────────────────────────────────
-    let modalSyncPolling = null;
-    let lastModalLogMsg = '';
-
-    const PHASE_LABELS = {
-      validating: { label: 'VALIDATING', color: 'bg-blue-900/80 border-blue-500/40 text-blue-300' },
-      duplicates: { label: 'DEDUP',      color: 'bg-purple-900/80 border-purple-500/40 text-purple-300' },
-      renaming:   { label: 'RENAMING',   color: 'bg-amber-900/80 border-amber-500/40 text-amber-300' },
-      indexing:   { label: 'INDEXING',   color: 'bg-cyan-900/80 border-cyan-500/40 text-cyan-300' },
-      resetting:  { label: 'RESETTING',  color: 'bg-red-900/80 border-red-600/40 text-red-300' },
-      completed:  { label: 'DONE',  color: 'bg-emerald-900/80 border-emerald-500/40 text-emerald-300' },
-      error:      { label: 'ERROR', color: 'bg-red-900/80 border-red-500/40 text-red-300' },
-      idle:       { label: 'INIT',  color: 'bg-blue-900/80 border-cyan-500/40 text-cyan-300' },
-    };
-
-    function modalLogLine(text, colorClass) {
-      const box = document.getElementById('modalSyncLog');
-      if (!box) return;
-      const line = document.createElement('div');
-      line.className = colorClass || 'text-slate-300';
-      line.textContent = text;
-      box.appendChild(line);
-      box.scrollTop = box.scrollHeight;
-    }
-
-    function showModalSyncPanel(eventName) {
-      const ff = document.getElementById('gdriveModalFormFields');
-      if (ff) ff.classList.add('hidden');
-      const panel = document.getElementById('modalSyncPanel');
-      if (panel) panel.classList.remove('hidden');
-      document.getElementById('modalSyncTitle').textContent = 'Syncing: ' + (eventName || 'Event');
-      document.getElementById('modalSyncPct').textContent = '0%';
-      document.getElementById('modalSyncBar').style.width = '0%';
-      document.getElementById('modalSyncMsg').textContent = 'Starting pipeline...';
-      document.getElementById('modalSyncCounts').textContent = '0 / 0';
-      document.getElementById('modalSyncLog').innerHTML = '<div class="text-cyan-500/70">&gt; Pipeline started...</div>';
-      lastModalLogMsg = '';
-    }
-
-    function hideModalSyncPanel() {
-      const ff = document.getElementById('gdriveModalFormFields');
-      if (ff) ff.classList.remove('hidden');
-      const panel = document.getElementById('modalSyncPanel');
-      if (panel) panel.classList.add('hidden');
-    }
-
-    function startModalSyncPolling() {
-      if (modalSyncPolling) clearInterval(modalSyncPolling);
-      modalSyncPolling = setInterval(async () => {
-        try {
-          const res = await fetch('/api/events/progress');
-          if (!res.ok) return;
-          const prog = await res.json();
-          const phase = prog.phase || 'idle';
-          const phaseInfo = PHASE_LABELS[phase] || PHASE_LABELS.idle;
-          const pct = prog.percentage || 0;
-          const msg = prog.message || '';
-
-          const badge = document.getElementById('modalSyncPhaseBadge');
-          if (badge) {
-            badge.textContent = phaseInfo.label;
-            badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ' + phaseInfo.color;
-          }
-          if (prog.event_name) {
-            document.getElementById('modalSyncTitle').textContent = 'Syncing: ' + prog.event_name;
-          }
-          document.getElementById('modalSyncPct').textContent = pct + '%';
-          document.getElementById('modalSyncBar').style.width = pct + '%';
-          if (prog.total > 0) {
-            document.getElementById('modalSyncCounts').textContent = (prog.current || 0) + ' / ' + prog.total;
-          }
-          if (msg && msg !== lastModalLogMsg) {
-            document.getElementById('modalSyncMsg').textContent = msg;
-            const logColor =
-              phase === 'indexing'   ? 'text-cyan-300'   :
-              phase === 'completed'  ? 'text-emerald-400' :
-              phase === 'error'      ? 'text-red-400'     :
-              phase === 'duplicates' ? 'text-purple-300'  :
-              phase === 'renaming'   ? 'text-amber-300'   :
-              phase === 'resetting'  ? 'text-red-300'     : 'text-slate-400';
-            const prefixMap = { indexing:'[IMG]', completed:'[OK]', error:'[ERR]',
-              duplicates:'[SCAN]', renaming:'[RENAME]', resetting:'[RESET]', validating:'[AUTH]' };
-            modalLogLine((prefixMap[phase] || '[>]') + ' ' + msg, logColor);
-            lastModalLogMsg = msg;
-          }
-          if (!prog.is_running && (phase === 'completed' || phase === 'error')) {
-            clearInterval(modalSyncPolling);
-            modalSyncPolling = null;
-          }
-        } catch(e) { /* ignore */ }
-      }, 600);
-    }
-
-    function stopModalSyncPolling() {
-      if (modalSyncPolling) { clearInterval(modalSyncPolling); modalSyncPolling = null; }
-    }
-
-    async function startGDriveSync() {
-      const folderVal = gdriveFolderInput.value.trim();
-      const eventNameInput = document.getElementById('gdriveEventNameInput');
-      const customName = eventNameInput ? eventNameInput.value.trim() : '';
-
-      if (!folderVal) {
-        alert('Please enter a Google Drive folder link or folder ID.');
-        return;
-      }
-
-      btnStartGDriveSync.disabled = true;
-      showModalSyncPanel(customName || 'Event');
-      startModalSyncPolling();
-
-      try {
-        let syncUrl = '/api/events/sync?folder_id=' + encodeURIComponent(folderVal);
-        if (customName) syncUrl += '&name=' + encodeURIComponent(customName);
-
-        const res = await fetch(syncUrl, { method: 'POST' });
-        const data = await res.json();
-        stopModalSyncPolling();
-        btnStartGDriveSync.disabled = false;
-
-        if (res.ok) {
-          const d = data.data;
-          document.getElementById('modalSyncPct').textContent = '100%';
-          document.getElementById('modalSyncBar').style.width = '100%';
-          document.getElementById('modalSyncCounts').textContent = d.newly_processed_photos + ' photos';
-          document.getElementById('modalSyncMsg').textContent = 'Done! ' + d.newly_processed_photos + ' photos indexed.';
-          modalLogLine('[OK] "' + d.event_name + '" synced! ' + d.newly_processed_photos + ' new photos, ' + d.duplicates_removed + ' dupes removed.', 'text-emerald-400 font-bold');
-          const badge = document.getElementById('modalSyncPhaseBadge');
-          if (badge) { badge.textContent = 'DONE'; badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border bg-emerald-900/80 border-emerald-500/40 text-emerald-300'; }
-          setTimeout(async () => {
-            hideModalSyncPanel();
-            closeGDriveModal();
-            await loadStats();
-            await loadEvents();
-            await selectEvent(d.event_id);
-          }, 2500);
-        } else {
-          stopModalSyncPolling();
-          modalLogLine('[ERR] Sync Failed: ' + (data.detail || 'Unknown error'), 'text-red-400 font-bold');
-          document.getElementById('modalSyncMsg').textContent = 'Sync failed. Check log above.';
-          const badge = document.getElementById('modalSyncPhaseBadge');
-          if (badge) { badge.textContent = 'ERROR'; badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border bg-red-900/80 border-red-500/40 text-red-300'; }
-          setTimeout(() => { hideModalSyncPanel(); btnStartGDriveSync.disabled = false; }, 3500);
-        }
-      } catch (err) {
-        stopModalSyncPolling();
-        hideModalSyncPanel();
-        btnStartGDriveSync.disabled = false;
-        alert('Network error during Event sync: ' + err.message);
-      }
-    }
-
-
-        async function triggerDriveRename() {
-      const folderVal = gdriveFolderInput.value.trim();
-      if (!folderVal) {
-        alert('Please enter the Google Drive folder link or folder ID to rename.');
-        return;
-      }
-      if (!confirm('Are you sure you want to rename all image files in this Google Drive folder sequentially (photo_0001.jpg, photo_0002.jpg, ...)?\n\nThis renames files directly on your Google Drive.')) {
-        return;
-      }
-
-      gdriveProgressBox.classList.remove('hidden');
-      gdriveProgressMsg.textContent = 'Renaming files directly on Google Drive...';
-
-      try {
-        const res = await fetch(`/api/gdrive/rename?folder_id=${encodeURIComponent(folderVal)}&prefix=photo`, {
-          method: 'POST'
-        });
-        const data = await res.json();
-        gdriveProgressBox.classList.add('hidden');
-
-        if (res.ok) {
-          alert(`Drive Batch Rename Successful!\n\nTotal Files: ${data.data.total_files}\nRenamed: ${data.data.renamed_count} files to photo_XXXX format.`);
-        } else {
-          alert('Drive Rename Failed:\n' + (data.detail || 'Unknown error'));
-        }
-      } catch (err) {
-        gdriveProgressBox.classList.add('hidden');
-        alert('Error during Drive Rename: ' + err.message);
-      }
-    }
-
-    async function triggerDriveDupesCheck() {
-      const folderVal = gdriveFolderInput.value.trim();
-      if (!folderVal) {
-        alert('Please enter the Google Drive folder link or folder ID.');
-        return;
-      }
-
-      const shouldDelete = confirm('Do you want to DELETE duplicate files found in Google Drive?\n\nClick "OK" to Auto-Delete duplicates.\nClick "Cancel" to ONLY check and count duplicates.');
-
-      gdriveProgressBox.classList.remove('hidden');
-      gdriveProgressMsg.textContent = shouldDelete ? 'Finding and deleting duplicates on Google Drive...' : 'Scanning for duplicates on Google Drive...';
-
-      try {
-        const res = await fetch(`/api/gdrive/clean-duplicates?folder_id=${encodeURIComponent(folderVal)}&delete=${shouldDelete}`, {
-          method: 'POST'
-        });
-        const data = await res.json();
-        gdriveProgressBox.classList.add('hidden');
-
-        if (res.ok) {
-          const d = data.data;
-          alert(`Duplicate Check Report:\n\nTotal Files Scanned: ${d.total_files_scanned}\nDuplicates Found: ${d.duplicates_found}\nDuplicates Deleted: ${d.duplicates_deleted}`);
-        } else {
-          alert('Duplicate Scan Failed:\n' + (data.detail || 'Unknown error'));
-        }
-      } catch (err) {
-        gdriveProgressBox.classList.add('hidden');
-        alert('Error scanning duplicates: ' + err.message);
-      }
-    }
-
-
-    // ── Stop camera on page unload ─────────────────────────────────────────
-    window.addEventListener('beforeunload', stopCamera);
-
-    // ── Init ───────────────────────────────────────────────────────────────
-    loadStats();
-    loadEvents();
-    renderPhotoGrid([], false);
   </script>
 </body>
 </html>
-

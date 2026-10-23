@@ -51,3 +51,22 @@ findme-app-*.json
 token.json
 service_account.json
 
+# Image Datasets and Heavy Testing Media (Preserve private photos)
+*.jpg
+*.jpeg
+*.png
+*.JPG
+*.JPEG
+*.PNG
+*.webp
+*.bmp
+fresher2026/
+freshers_matched_results/
+reference_photos/
+matched_output/
+testing/
+data/*.bak
+data/*.db
+*.bak
+
+

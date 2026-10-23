@@ -1,5 +1,4 @@
 import os
-import shutil
 from pathlib import Path
 from typing import List, Tuple, Optional, Dict, Any
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -10,11 +9,11 @@ import numpy as np
 import faiss
 from tqdm import tqdm
 
-from src.config import LOCAL_DIR, STOCK_DIR, PROCESSED_PHOTOS_DIR, FAISS_INDEX_PATH, GDRIVE_DIR
+from src.config import PROCESSED_PHOTOS_DIR, FAISS_INDEX_PATH, GDRIVE_DIR
 from src.database import (
     init_db,
-    get_photo_by_original_name,
     get_photo_by_gdrive_id,
+    get_photo_by_original_name,
     get_next_photo_number,
     get_next_event_photo_number,
     create_or_get_event,
@@ -94,71 +93,159 @@ class StockIndexer:
     def save_index(self):
         faiss.write_index(self.index, str(FAISS_INDEX_PATH))
 
-    def index_stock_photos(self) -> dict:
+
+    def sync_local_event(
+        self,
+        folder_path: str,
+        event_name: str,
+        fresh_reset: bool = False
+    ) -> dict:
         """
-        Processes photos from LOCAL_DIR (subfolders like local_recruitment) or fallback STOCK_DIR.
-        Creates events matching each subfolder name automatically.
+        Local Event Pipeline:
+        1. Reads photos from local disk path.
+        2. Creates or gets event with source_type='local'.
+        3. Copies files to data/processed_photos/<event_id>/ with sequential naming (photo_0001.jpg...).
+        4. Detects faces, extracts ArcFace 512-D embeddings and adds to FAISS + SQLite.
+        5. Tracks live progress via GLOBAL_SYNC_PROGRESS.
         """
-        valid_extensions = {".jpg", ".jpeg", ".png", ".webp"}
-        total_processed = 0
-        total_skipped = 0
-        total_new_faces = 0
-        events_processed = []
+        import cv2
+        import shutil
+        from src.database import reset_event_photos
 
-        # Find folders in LOCAL_DIR or fallback to STOCK_DIR
-        target_dirs = []
-        if LOCAL_DIR.exists():
-            subdirs = [d for d in LOCAL_DIR.iterdir() if d.is_dir()]
-            if subdirs:
-                target_dirs.extend(subdirs)
-            else:
-                target_dirs.append(LOCAL_DIR)
-        elif STOCK_DIR.exists():
-            target_dirs.append(STOCK_DIR)
-        else:
-            raise FileNotFoundError("Neither local/ nor stock/ directory found.")
+        global GLOBAL_SYNC_PROGRESS
 
-        for folder in target_dirs:
-            folder_name = folder.name.replace("_", " ").title() if folder != LOCAL_DIR else "Local Stock Showcase"
-            folder_slug = f"local_{folder.name}"
-            event = create_or_get_event(name=folder_name, folder_id=folder_slug, source_type="local")
-            event_id = event["id"]
-            events_processed.append(folder_name)
+        src_dir = Path(folder_path).resolve()
+        if not src_dir.exists() or not src_dir.is_dir():
+            raise ValueError(f"Folder path does not exist or is not a directory: {folder_path}")
 
-            stock_files = sorted([
-                p for p in folder.iterdir() 
-                if p.is_file() and p.suffix.lower() in valid_extensions
+        event_name_clean = event_name.strip() if event_name and event_name.strip() else src_dir.name
+        
+        GLOBAL_SYNC_PROGRESS.update({
+            "is_running": True,
+            "event_id": None,
+            "event_name": event_name_clean,
+            "phase": "validating",
+            "current": 0,
+            "total": 0,
+            "percentage": 0,
+            "message": f"Scanning local folder '{src_dir}'..."
+        })
+
+        try:
+            valid_exts = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+            # Recursively find images
+            all_files = sorted([
+                f for f in src_dir.rglob("*")
+                if f.is_file() and f.suffix.lower() in valid_exts
             ])
 
-            if not stock_files:
-                continue
+            if not all_files:
+                raise ValueError(f"No valid image files found in '{folder_path}'")
 
-            print(f"Found {len(stock_files)} photo(s) in local folder '{folder_name}'.")
+            # Create or get event
+            folder_key = str(src_dir)
+            event = create_or_get_event(name=event_name_clean, folder_id=folder_key, source_type="local")
+            event_id = event["id"]
+            GLOBAL_SYNC_PROGRESS["event_id"] = event_id
+            GLOBAL_SYNC_PROGRESS["event_name"] = event_name_clean
 
-            for file_path in tqdm(stock_files, desc=f"Indexing Local [{folder_name}]"):
-                orig_name = file_path.name
-                
-                existing = get_photo_by_original_name(orig_name)
-                if existing:
-                    total_skipped += 1
+            # Target directory for this event's photos
+            event_target_dir = PROCESSED_PHOTOS_DIR / f"event_{event_id}"
+            event_target_dir.mkdir(parents=True, exist_ok=True)
+
+            if fresh_reset:
+                GLOBAL_SYNC_PROGRESS.update({
+                    "phase": "resetting",
+                    "message": "Clearing existing event photos and rebuilding index..."
+                })
+                reset_event_photos(event_id)
+                self.rebuild_index_from_db()
+
+            # Find unindexed files
+            to_process = []
+            skipped_count = 0
+            for f in all_files:
+                existing = get_photo_by_original_name(f.name, event_id=event_id)
+                if existing and not fresh_reset:
+                    skipped_count += 1
+                else:
+                    to_process.append(f)
+
+            total_items = len(to_process)
+            if total_items == 0:
+                stats = get_stats()
+                GLOBAL_SYNC_PROGRESS.update({
+                    "is_running": False,
+                    "phase": "completed",
+                    "current": 0,
+                    "total": 0,
+                    "percentage": 100,
+                    "message": f"Local Event '{event_name_clean}' is fully up to date ({skipped_count} photos already indexed)."
+                })
+                return {
+                    "source": "local",
+                    "event_id": event_id,
+                    "event_name": event_name_clean,
+                    "duplicates_removed": 0,
+                    "files_renamed": 0,
+                    "newly_processed_photos": 0,
+                    "skipped_existing_photos": skipped_count,
+                    "newly_detected_faces": 0,
+                    "total_photos": stats["total_photos"],
+                    "total_faces": stats["total_faces"],
+                    "faiss_total_vectors": self.index.ntotal
+                }
+
+            GLOBAL_SYNC_PROGRESS.update({
+                "phase": "indexing",
+                "current": 0,
+                "total": total_items,
+                "percentage": 0,
+                "message": f"Processing {total_items} local photos..."
+            })
+
+            processed_count = 0
+            new_faces_count = 0
+
+            for idx, file_path in enumerate(to_process, start=1):
+                next_num = get_next_event_photo_number(event_id)
+                ext = file_path.suffix.lower()
+                numbered_filename = f"photo_{next_num:04d}{ext}"
+                dest_path = event_target_dir / numbered_filename
+
+                # Copy in full original quality
+                shutil.copy2(file_path, dest_path)
+
+                # Decode & analyze brightness
+                img_bgr = cv2.imread(str(dest_path))
+                if img_bgr is None:
                     continue
 
-                next_num = get_next_event_photo_number(event_id)
-                numbered_filename = f"photo_{next_num:04d}{file_path.suffix.lower()}"
-                dest_path = PROCESSED_PHOTOS_DIR / numbered_filename
+                gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+                img_brightness = round(float(gray.mean()), 1)
 
-                shutil.copy2(file_path, dest_path)
-                faces = self.face_engine.extract_faces_from_file(str(dest_path))
-                
+                faces = self.face_engine.extract_faces_from_image(img_bgr)
+
+                # Relative subfolder path if any
+                try:
+                    rel_sub = str(file_path.relative_to(src_dir).parent)
+                    subfolder_path = "" if rel_sub == "." else rel_sub
+                except Exception:
+                    subfolder_path = ""
+
                 photo_id = insert_photo(
                     photo_number=next_num,
                     numbered_filename=numbered_filename,
-                    original_filename=orig_name,
+                    original_filename=file_path.name,
                     original_path=str(file_path),
                     stored_path=str(dest_path),
                     face_count=len(faces),
                     source_type="local",
-                    event_id=event_id
+                    gdrive_file_id=None,
+                    event_id=event_id,
+                    section_name="Local",
+                    subfolder_path=subfolder_path,
+                    brightness=img_brightness
                 )
 
                 for face in faces:
@@ -171,24 +258,56 @@ class StockIndexer:
                         photo_id=photo_id,
                         vector_index=vector_idx,
                         bbox=face["bbox"],
-                        det_score=face["det_score"]
+                        det_score=face["det_score"],
+                        embedding=emb
                     )
-                    total_new_faces += 1
+                    new_faces_count += 1
 
-                total_processed += 1
+                processed_count += 1
+                pct = int((processed_count / total_items) * 100)
+                GLOBAL_SYNC_PROGRESS.update({
+                    "current": processed_count,
+                    "percentage": pct,
+                    "message": f"Processed {file_path.name} -> {numbered_filename} ({len(faces)} faces) — {processed_count}/{total_items} ({pct}%)"
+                })
 
-        self.save_index()
-        stats = get_stats()
-        return {
-            "source": "local",
-            "events_processed": events_processed,
-            "newly_processed_photos": total_processed,
-            "skipped_existing_photos": total_skipped,
-            "newly_detected_faces": total_new_faces,
-            "total_photos": stats["total_photos"],
-            "total_faces": stats["total_faces"],
-            "faiss_total_vectors": self.index.ntotal
-        }
+                # Save FAISS index checkpoint every 25 photos so unexpected shutdowns don't lose progress
+                if processed_count % 25 == 0:
+                    self.save_index()
+
+            self.save_index()
+            stats = get_stats()
+
+            GLOBAL_SYNC_PROGRESS.update({
+                "is_running": False,
+                "phase": "completed",
+                "current": processed_count,
+                "total": total_items,
+                "percentage": 100,
+                "message": f"Completed! {processed_count} photo(s) added, {new_faces_count} face(s) registered."
+            })
+
+            return {
+                "source": "local",
+                "event_id": event_id,
+                "event_name": event_name_clean,
+                "duplicates_removed": 0,
+                "files_renamed": processed_count,
+                "newly_processed_photos": processed_count,
+                "skipped_existing_photos": skipped_count,
+                "newly_detected_faces": new_faces_count,
+                "total_photos": stats["total_photos"],
+                "total_faces": stats["total_faces"],
+                "faiss_total_vectors": self.index.ntotal
+            }
+
+        except Exception as e:
+            GLOBAL_SYNC_PROGRESS.update({
+                "is_running": False,
+                "phase": "error",
+                "message": f"Error: {str(e)}"
+            })
+            raise e
 
     def sync_event_from_gdrive(self, folder_id: str, custom_event_name: Optional[str] = None, fresh_reset: bool = False) -> dict:
         """
@@ -392,6 +511,10 @@ class StockIndexer:
                 ext = Path(current_drive_name).suffix.lower() or ".jpg"
                 numbered_filename = f"photo_{next_num:04d}{ext}"
 
+                # Calculate brightness (grayscale mean)
+                gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+                img_brightness = round(float(gray.mean()), 1)
+
                 # Fast face extraction with automatic scaling
                 faces = self.face_engine.extract_faces_from_image(img_bgr)
                 gdrive_link = file_meta.get("webViewLink") or f"https://drive.google.com/file/d/{gdrive_id}/view"
@@ -407,7 +530,8 @@ class StockIndexer:
                     gdrive_file_id=gdrive_id,
                     event_id=event_id,
                     section_name=section_name,
-                    subfolder_path=subfolder_path
+                    subfolder_path=subfolder_path,
+                    brightness=img_brightness
                 )
 
                 for face in faces:
@@ -433,6 +557,10 @@ class StockIndexer:
                     "percentage": pct,
                     "message": f"Indexed {numbered_filename} ({len(faces)} faces) — {processed_count}/{total_items} ({pct}%)"
                 })
+
+                # Save FAISS checkpoint every 25 photos
+                if processed_count % 25 == 0:
+                    self.save_index()
 
             progress_bar.close()
             downloader_thread.join()
