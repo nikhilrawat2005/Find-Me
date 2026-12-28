@@ -45,18 +45,22 @@ def _get_condition(is_dark: bool, is_small: bool) -> str:
     return "normal"
 
 
-def _effective_min(is_dark: bool, is_small: bool) -> float:
+def _effective_min(is_dark: bool, is_small: bool, face_count: int = 1) -> float:
     """
     Returns the minimum similarity required to accept a match.
-
-    Rules (from real testing on DSC event photos):
-      - Normal conditions (good light, face >= 200px) : >= 0.40 (TIER_NORMAL_MIN)
-      - Exception: dark photo OR small face            : >= 0.27 (TIER_EXCEPTION_MIN)
-      - Below 0.27 ALWAYS rejected                     : TIER_FLOOR
+    Synchronized directly with calibrated benchmark standards:
+      - Strict crowd (>= 12 faces): >= 0.45
+      - Moderate crowd (>= 4 faces) with small face (< 180px): >= 0.44
+      - Standard baseline: >= 0.40
+      - Dark exception solo portraits only: >= 0.36
     """
-    if is_dark or is_small:
-        return TIER_EXCEPTION_MIN   # 0.27
-    return TIER_NORMAL_MIN          # 0.40
+    if face_count >= CROWD_FACE_COUNT:
+        return CROWD_SIM_THRESHOLD
+    if face_count >= 4 and is_small:
+        return 0.44
+    if is_dark and face_count <= 2:
+        return 0.36
+    return TIER_NORMAL_MIN  # 0.40
 
 
 def _assign_tier(score: float, is_dark: bool, is_small: bool) -> Dict[str, str]:
@@ -158,8 +162,8 @@ class FaceSearcher:
             ref_embeddings = raw_embeddings
 
         # ── Multi-Reference OR Logic — FAISS search per reference ─────────────
-        # Fetch broad candidate set using TIER_FLOOR as absolute minimum.
-        k = min(top_k * 2, self.index.ntotal)
+        # Use deep candidate pool (1000) so large events are never truncated
+        k = min(max(top_k * 4, 1000), self.index.ntotal)
         score_map: Dict[int, float] = {}
 
         # ── Multi-Reference Consistency Tracking ──────────────────────────────
@@ -183,18 +187,27 @@ class FaceSearcher:
         num_refs = len(ref_embeddings)
 
         # ── Multi-Reference Consensus Filter ──────────────────────────────────
+        # Exact same rules as batch_match_persons.py:evaluate_face_match()
+        borderline_vidx: set = set()   # candidates that passed only via exception (face_count check deferred)
+
         for v_idx, scores_list in ref_scores_per_vector.items():
             max_sc = max(scores_list)
             mean_sc = float(np.mean(scores_list))
+            spread = max(scores_list) - min(scores_list)
 
-            # If below absolute floor, discard immediately
-            if max_sc < TIER_FLOOR:
+            # Absolute floor — reject garbage matches
+            if max_sc < 0.36:
                 continue
 
-            # Multi-reference consensus check:
-            # Prevents random single-angle accidental false alarms in crowds
-            if num_refs >= 2 and max_sc < 0.50 and mean_sc < 0.41:
-                continue
+            if num_refs >= 2:
+                if max_sc < 0.50 and mean_sc < 0.41:
+                    # Exception (mirrors testing script):
+                    # allow if high single-angle match, tight spread, but we still need
+                    # to verify face_count <= 3 later (deferred to per-face loop)
+                    if max_sc >= 0.40 and spread <= 0.20:
+                        borderline_vidx.add(v_idx)   # mark for face_count check
+                    else:
+                        continue  # genuine consensus failure
 
             score_map[v_idx] = max_sc
 
@@ -211,6 +224,13 @@ class FaceSearcher:
             photo_id   = face_info["photo_id"]
             vec_idx    = face_info["vector_index"]
             similarity = score_map.get(vec_idx, 0.0)
+            fc_count   = face_info.get("face_count") or 1
+
+            # ── Borderline exception: deferred face_count gate ─────────────────
+            # Vectors that passed consensus only via the single-angle exception
+            # must have face_count <= 3 (mirrors testing script rule exactly)
+            if vec_idx in borderline_vidx and fc_count > 3:
+                continue
 
             bx1, by1 = face_info["bbox_x1"], face_info["bbox_y1"]
             bx2, by2 = face_info["bbox_x2"], face_info["bbox_y2"]
@@ -226,8 +246,8 @@ class FaceSearcher:
             else:
                 dark = True
 
-            # Effective minimum for this face (0.292 if dark OR small, 0.40 if normal)
-            min_req = _effective_min(dark, small)
+            # Effective minimum for this face
+            min_req = _effective_min(dark, small, fc_count)
             if similarity < min_req:
                 continue
 
